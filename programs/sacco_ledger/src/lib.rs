@@ -5,6 +5,8 @@
 //! tamper-evident record.
 
 pub mod apply;
+#[cfg(target_os = "linux")]
+pub mod checkpoint_store;
 pub mod plan;
 
 pub use apply::apply;
