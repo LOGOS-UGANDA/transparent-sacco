@@ -205,83 +205,46 @@ std::string SaccoCoreImpl::addSupervisor(const std::string& supervisor) {
     return dispatchInstruction("AddSupervisor", fields);
 }
 
-std::string SaccoCoreImpl::addMember(const std::string& memberAccount,
-                                     const std::string& identity) {
-    const std::string fields = "{\"identity\":" + jstr(identity) +
-                               ",\"member_account\":" + jstr(memberAccount) + "}";
-    return dispatchInstruction("AddMember", fields);
+std::string SaccoCoreImpl::addMember(const std::string&, const std::string&) {
+    return errorJson("Private registration is unavailable. No transaction was sent.");
 }
 
 // ── Deposits ─────────────────────────────────────────────────────────────
 
-std::string SaccoCoreImpl::recordDeposit(const std::string& memberAccount,
-                                         const std::string& depositAccount,
-                                         const std::string& amount,
-                                         const std::string& depositType,
-                                         const std::string& reference) {
-    const std::string normalizedType = depositType == "savings" ? "Savings"
-        : depositType == "shareCapital" || depositType == "share_capital" ? "ShareCapital" : depositType;
-    const std::string fields = "{\"member\":" + jstr(memberAccount) +
-                               ",\"amount\":" + amount +
-                               ",\"deposit_type\":" + jstr(normalizedType) +
-                               ",\"reference\":" + jstr(reference) +
-                               ",\"member_account\":" + jstr(memberAccount) +
-                               ",\"deposit_account\":" + jstr(depositAccount) + "}";
-    return dispatchInstruction("RecordDeposit", fields);
+std::string SaccoCoreImpl::recordDeposit(const std::string&, const std::string&,
+                                         const std::string&, const std::string&,
+                                         const std::string&) {
+    // Never construct a public instruction containing a member's payment.
+    return errorJson("Private deposit recording is unavailable. No transaction was sent.");
 }
 
-std::string SaccoCoreImpl::confirmDeposit(const std::string& depositAccount,
-                                          const std::string& memberAccount) {
-    const std::string fields = "{\"deposit_account\":" + jstr(depositAccount) +
-                               ",\"member_account\":" + jstr(memberAccount) + "}";
-    return dispatchInstruction("ConfirmDeposit", fields);
+std::string SaccoCoreImpl::confirmDeposit(const std::string&, const std::string&) {
+    return errorJson("Private confirmation is unavailable. No transaction was sent.");
 }
 
 // ── Loans ────────────────────────────────────────────────────────────────
 
-std::string SaccoCoreImpl::applyLoan(const std::string& memberAccount,
-                                    const std::string& loanAccount,
-                                    const std::string& amount,
-                                    const std::string& purpose) {
-    const std::string fields = "{\"amount\":" + amount +
-                               ",\"purpose\":" + jstr(purpose) +
-                               ",\"required_approvals\":2,"\
-                               "\"member_account\":" + jstr(memberAccount) +
-                               ",\"loan_account\":" + jstr(loanAccount) + "}";
-    return dispatchInstruction("ApplyLoan", fields);
+std::string SaccoCoreImpl::applyLoan(const std::string&, const std::string&,
+                                     const std::string&, const std::string&) {
+    return errorJson("Private loan applications are unavailable. No transaction was sent.");
 }
 
-std::string SaccoCoreImpl::approveLoan(const std::string& loanAccount) {
-    const std::string fields = "{\"loan_account\":" + jstr(loanAccount) + "}";
-    return dispatchInstruction("ApproveLoan", fields);
+std::string SaccoCoreImpl::approveLoan(const std::string&) {
+    return errorJson("Private loan approval is unavailable. No transaction was sent.");
 }
 
-std::string SaccoCoreImpl::rejectLoan(const std::string& loanAccount) {
-    const std::string fields = "{\"loan_account\":" + jstr(loanAccount) + "}";
-    return dispatchInstruction("RejectLoan", fields);
+std::string SaccoCoreImpl::rejectLoan(const std::string&) {
+    return errorJson("Private loan rejection is unavailable. No transaction was sent.");
 }
 
-std::string SaccoCoreImpl::disburseLoan(const std::string& memberAccount,
-                                        const std::string& loanAccount,
-                                        const std::string& evidenceCid,
-                                        const std::string& principal) {
-    const std::string fields = "{\"loan_account\":" + jstr(loanAccount) +
-                               ",\"member_account\":" + jstr(memberAccount) +
-                               ",\"evidence_cid\":" + jstr(evidenceCid) +
-                               ",\"principal\":" + principal + "}";
-    return dispatchInstruction("DisburseLoan", fields);
+std::string SaccoCoreImpl::disburseLoan(const std::string&, const std::string&,
+                                         const std::string&, const std::string&) {
+    return errorJson("Private disbursement is unavailable. No transaction was sent.");
 }
 
-std::string SaccoCoreImpl::recordRepayment(const std::string& memberAccount,
-                                           const std::string& loanAccount,
-                                           const std::string& amount,
-                                           const std::string& reference) {
-    const std::string fields = "{\"loan_account\":" + jstr(loanAccount) +
-                               ",\"member_account\":" + jstr(memberAccount) +
-                               ",\"loan\":" + jstr(loanAccount) +
-                               ",\"amount\":" + amount +
-                               ",\"reference\":" + jstr(reference) + "}";
-    return dispatchInstruction("RecordRepayment", fields);
+std::string SaccoCoreImpl::recordRepayment(const std::string&, const std::string&,
+                                            const std::string&, const std::string&) {
+    return errorJson("Private repayment is unavailable. No transaction was sent.");
 }
 
 // ── Expenses ─────────────────────────────────────────────────────────────
@@ -461,6 +424,30 @@ std::string SaccoCoreImpl::getAuditTrail() {
 
 std::string SaccoCoreImpl::dispatchInstruction(const std::string& instruction,
                                                const std::string& fieldsJson) {
+    if (instructionName(instruction) == "add_member") {
+        return errorJson("Membership cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "record_repayment") {
+        return errorJson("Loan repayments cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "disburse_loan") {
+        return errorJson("Loan disbursements cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "reject_loan") {
+        return errorJson("Loan rejections cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "approve_loan") {
+        return errorJson("Loan approvals cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "apply_loan") {
+        return errorJson("Loan applications cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "confirm_deposit") {
+        return errorJson("Deposit confirmation cannot be submitted publicly.");
+    }
+    if (instructionName(instruction) == "record_deposit") {
+        return errorJson("Deposits cannot be submitted publicly.");
+    }
     if (!isContextReady()) return errorJson("module context is not ready");
     if (programId_.empty() || feePayerId_.empty() || signerId_.empty()) {
         return errorJson("configure program, fee payer, and signer before submitting a transaction");
@@ -534,7 +521,7 @@ std::string SaccoCoreImpl::dispatchInstruction(const std::string& instruction,
         } else {
             const auto index = static_cast<std::size_t>(std::distance(accountIds.begin(), duplicate));
             // A ledger identity can appear twice in the IDL when an account is
-            // both referenced as data and required as a signer (ConfirmDeposit).
+            // both referenced as data and required as a signer.
             // LEZ accepts one mention per identity, with the strongest signer
             // requirement applied to that single mention.
             signerRequirements[index] = signerRequirements[index] || spec.value("signer", false);
