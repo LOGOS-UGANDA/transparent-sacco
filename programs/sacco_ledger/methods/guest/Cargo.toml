@@ -17,6 +17,10 @@ unsafe_code = "deny"
 name = "sacco_ledger"
 path = "src/bin/sacco_ledger.rs"
 
+[[bin]]
+name = "savings_probe"
+path = "src/bin/savings_probe.rs"
+
 [dependencies]
 nssa_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.3.1", package = "lee_core" }
 sacco_ledger_program = { path = "../..", package = "sacco_ledger_program" }
