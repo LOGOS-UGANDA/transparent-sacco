@@ -15,29 +15,33 @@ fn samples() -> Vec<Instruction> {
         Instruction::VerifySacco,
         Instruction::AddApprover { approver: id },
         Instruction::AddSupervisor { supervisor: id },
-        Instruction::AddMember { identity: id },
+        Instruction::AddMember {
+            private_v1: vec![1, 2, 3],
+        },
         Instruction::RecordDeposit {
+            private_v1: vec![1, 2, 3],
             member: id,
             amount: 1,
             deposit_type: DepositType::Savings,
             reference: "r".into(),
         },
-        Instruction::ConfirmDeposit,
-        Instruction::ApplyLoan {
-            amount: 1,
-            purpose: "p".into(),
-            required_approvals: 1,
+        Instruction::ConfirmDeposit {
+            private_v1: vec![1, 2, 3],
         },
-        Instruction::ApproveLoan,
-        Instruction::RejectLoan,
+        Instruction::ApplyLoan {
+            private_v1: vec![1, 2, 3],
+        },
+        Instruction::ApproveLoan {
+            private_v1: vec![1, 2, 3],
+        },
+        Instruction::RejectLoan {
+            private_v1: vec![1, 2, 3],
+        },
         Instruction::DisburseLoan {
-            evidence_cid: "c".into(),
-            principal: 1,
+            private_v1: vec![1, 2, 3],
         },
         Instruction::RecordRepayment {
-            loan: id,
-            amount: 1,
-            reference: "r".into(),
+            private_v1: vec![1, 2, 3],
         },
         Instruction::ProposeExpense {
             amount: 1,

@@ -2,21 +2,16 @@
 
 mod support;
 
-use sacco_ledger_core::{DepositType, Instruction};
+use sacco_ledger_core::Instruction;
 use support::{add_verified_member, aid, meta, totals, verified_sacco, Ledger};
 
 fn funded(ledger: &mut Ledger) {
     verified_sacco(ledger);
     add_verified_member(ledger, aid(6));
-    ledger.execute(
-        &[meta(aid(1)), meta(aid(6)), meta(aid(7)), meta(aid(2))],
-        Instruction::RecordDeposit {
-            member: aid(6),
-            amount: 75_000,
-            deposit_type: DepositType::Savings,
-            reference: "MPZA-1".into(),
-        },
-    );
+    // Fixture for previously published grouped totals.
+    let mut state = ledger.sacco(aid(1));
+    state.total_deposits_savings = 75_000;
+    ledger.put(aid(1), &state);
 }
 
 #[test]
@@ -59,15 +54,9 @@ fn post_period_summary_rejects_a_stale_snapshot() {
     let mut ledger = Ledger::new();
     funded(&mut ledger);
     let stale = totals(&ledger);
-    ledger.execute(
-        &[meta(aid(1)), meta(aid(6)), meta(aid(11)), meta(aid(2))],
-        Instruction::RecordDeposit {
-            member: aid(6),
-            amount: 1_000,
-            deposit_type: DepositType::Savings,
-            reference: "MPZA-2".into(),
-        },
-    );
+    let mut state = ledger.sacco(aid(1));
+    state.total_deposits_savings += 1_000;
+    ledger.put(aid(1), &state);
     ledger.execute(
         &[meta(aid(1)), meta(aid(10)), meta(aid(2))],
         Instruction::PostPeriodSummary {

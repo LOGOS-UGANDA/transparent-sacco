@@ -2,9 +2,11 @@
 
 mod support;
 
-use nssa_core::account::AccountId;
+use nssa_core::{account::AccountId, program::AccountMeta};
+use sacco_ledger_core::transition::roster::{EnrollmentV1, Roster};
 use sacco_ledger_core::Instruction;
-use support::{aid, meta, unsigned, verified_sacco, Ledger};
+use support::enrollment::{accounts, call, enrollment};
+use support::{aid, meta, unsigned, Ledger};
 
 fn registered(ledger: &mut Ledger) -> (AccountId, AccountId) {
     let (sacco, admin) = (aid(1), aid(2));
@@ -222,30 +224,22 @@ fn approver_list_has_a_fixed_limit() {
 #[should_panic(expected = "Member limit reached")]
 fn member_list_has_a_fixed_limit() {
     let mut ledger = Ledger::new();
-    let (sacco_id, admin) = registered(&mut ledger);
-    let mut sacco = ledger.sacco(sacco_id);
-    sacco.member_ids = vec![aid(10); sacco_ledger_core::MAX_SACCO_MEMBERS];
-    ledger.put(sacco_id, &sacco);
-    ledger.execute(
-        &[meta(sacco_id), meta(aid(16)), meta(admin)],
-        Instruction::AddMember { identity: aid(16) },
-    );
+    let (sacco, _) = registered(&mut ledger);
+    let mut state = ledger.sacco(sacco);
+    state.member_ids = vec![aid(10); sacco_ledger_core::MAX_SACCO_MEMBERS];
+    let ctx = enrollment(6, 16, state.member_ids.clone(), true);
+    ledger.put(sacco, &state);
+    ledger.execute(&accounts(&ctx), call(&ctx));
 }
 
 #[test]
-#[should_panic(expected = "Instruction cannot apply multiple effects to the same account")]
+#[should_panic(expected = "Duplicate deposit role")]
 fn one_account_cannot_fill_two_effected_roles() {
     let mut ledger = Ledger::new();
-    verified_sacco(&mut ledger);
-    ledger.execute(
-        &[meta(aid(1)), meta(aid(1)), meta(aid(7)), meta(aid(2))],
-        Instruction::RecordDeposit {
-            member: aid(1),
-            amount: 1_000,
-            deposit_type: sacco_ledger_core::DepositType::Savings,
-            reference: "MPZA-alias".into(),
-        },
-    );
+    let ctx = support::context(7);
+    let mut accounts = support::roles(&ctx);
+    accounts[1] = accounts[0].clone();
+    ledger.execute(&accounts, support::instruction(&ctx));
 }
 
 #[test]
@@ -282,31 +276,104 @@ fn add_supervisor_rejects_current_approver() {
 }
 
 #[test]
-fn add_member_creates_member_account() {
+fn private_registration_preserves_public_state_and_adds_two_members() {
     let mut ledger = Ledger::new();
-    let (sacco, admin) = registered(&mut ledger);
-    ledger.execute(
-        &[meta(sacco), meta(aid(6)), meta(admin)],
-        Instruction::AddMember { identity: aid(6) },
-    );
-    let member = ledger.member(aid(6));
-    assert_eq!(member.sacco_id, sacco);
-    assert_eq!(member.identity, aid(6));
-    assert_eq!(member.savings_balance, 0);
-    assert!(ledger.sacco(sacco).member_ids.contains(&aid(6)));
+    let (sacco, _) = registered(&mut ledger);
+    let public = ledger.raw(sacco);
+    let first = enrollment(6, 16, vec![], true);
+    let second = enrollment(7, 17, vec![aid(16)], false);
+    ledger.execute(&accounts(&first), call(&first));
+    let binding = ledger.raw(accounts(&first)[4].account_id);
+    ledger.execute(&accounts(&second), call(&second));
+    assert_eq!(ledger.raw(sacco), public);
+    assert_eq!(ledger.raw(accounts(&first)[4].account_id), binding);
+    assert_eq!(binding.len(), 32);
+    let roster: Roster = ledger.decode(first.roster.id()).expect("private roster");
+    assert_eq!(roster.count, 2);
+    for ctx in [&first, &second] {
+        let m = ledger.member(ctx.member.id());
+        assert_eq!((m.sacco_id, m.identity), (sacco, ctx.identity));
+        assert_eq!((m.savings_balance, m.share_capital_balance), (0, 0));
+        assert!(m.loan_ids.is_empty());
+    }
+}
+
+fn reject(ledger: &mut Ledger, roles: [AccountMeta; 5], ctx: &EnrollmentV1) {
+    let before = roles.clone().map(|role| ledger.raw(role.account_id));
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ledger.execute(&roles, call(ctx))
+    }));
+    assert!(failed.is_err());
+    assert_eq!(roles.map(|role| ledger.raw(role.account_id)), before);
 }
 
 #[test]
-#[should_panic(expected = "Member identity already registered")]
-fn add_member_rejects_duplicate_identity() {
+fn duplicate_stale_or_restarted_roster_cannot_create_another_member() {
     let mut ledger = Ledger::new();
-    let (sacco, admin) = registered(&mut ledger);
-    ledger.execute(
-        &[meta(sacco), meta(aid(6)), meta(admin)],
-        Instruction::AddMember { identity: aid(6) },
+    registered(&mut ledger);
+    let first = enrollment(6, 16, vec![], true);
+    ledger.execute(&accounts(&first), call(&first));
+    for invalid in [
+        enrollment(7, 16, vec![aid(16)], false),
+        enrollment(7, 17, vec![], false),
+        enrollment(7, 17, vec![aid(99)], false),
+        enrollment(6, 17, vec![aid(16)], false),
+        enrollment(7, 17, vec![], true),
+    ] {
+        reject(&mut ledger, accounts(&invalid), &invalid);
+    }
+    let mut swapped = enrollment(7, 17, vec![aid(16)], false);
+    swapped.roster = support::descriptor(22);
+    reject(&mut ledger, accounts(&swapped), &swapped);
+    assert!(ledger.raw(swapped.member.id()).is_empty());
+}
+
+#[test]
+fn new_registration_includes_legacy_members_without_republishing_new_ids() {
+    let mut ledger = Ledger::new();
+    let (sacco, _) = registered(&mut ledger);
+    let mut state = ledger.sacco(sacco);
+    state.member_ids = vec![aid(16)];
+    ledger.put(sacco, &state);
+    for invalid in [
+        enrollment(7, 17, vec![], true),
+        enrollment(7, 16, vec![aid(16)], true),
+    ] {
+        reject(&mut ledger, accounts(&invalid), &invalid);
+    }
+    let ctx = enrollment(7, 17, vec![aid(16)], true);
+    ledger.execute(&accounts(&ctx), call(&ctx));
+    assert_eq!(ledger.sacco(sacco).member_ids, vec![aid(16)]);
+    assert_eq!(
+        ledger
+            .decode::<Roster>(ctx.roster.id())
+            .expect("roster")
+            .count,
+        2
     );
-    ledger.execute(
-        &[meta(sacco), meta(aid(6)), meta(admin)],
-        Instruction::AddMember { identity: aid(6) },
-    );
+}
+
+#[test]
+fn enrollment_rejects_missing_authority_aliases_foreign_shards_and_public_requests() {
+    let mut ledger = Ledger::new();
+    registered(&mut ledger);
+    let ctx = enrollment(6, 16, vec![], true);
+    for i in [1, 2, 3] {
+        let mut roles = accounts(&ctx);
+        roles[i].is_authorized = false;
+        reject(&mut ledger, roles, &ctx);
+    }
+    for i in 0..5 {
+        let mut roles = accounts(&ctx);
+        roles[i] = meta(aid(88));
+        reject(&mut ledger, roles, &ctx);
+    }
+    let mut roles = accounts(&ctx);
+    roles[3] = roles[1].clone();
+    reject(&mut ledger, roles, &ctx);
+    let mut roles = accounts(&ctx);
+    roles[1].program_account_id = aid(99);
+    reject(&mut ledger, roles, &ctx);
+    let legacy = sacco_ledger_core::codec::encode(&(5u8, aid(6)));
+    assert!(sacco_ledger_core::codec::decode::<Instruction>(&legacy).is_err());
 }

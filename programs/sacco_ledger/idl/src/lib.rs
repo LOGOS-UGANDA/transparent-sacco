@@ -44,6 +44,11 @@ const ACCOUNT_TYPES: &[&str] = &[
     "Expense",
     "PeriodSummary",
     "ProgramConfig",
+    "DepositRegister",
+    "DepositAnchor",
+    "Roster",
+    "RosterAnchor",
+    "PrivateReceipt",
 ];
 
 /// Structured argument types referenced by name from instruction args.
@@ -60,8 +65,16 @@ const TYPE_DEFS: &[(&str, &[(&str, &str)])] = &[(
 
 /// Notes copied into the artifact for client authors.
 const NOTES: &[&str] = &[
+    "ApplyLoan is private only. private_v1 encodes ApplicationV1 with Borsh. Only the SACCO is public. Omit the final mention only when the member is the registered applicant. Reserve evidence bytes for later disbursement.",
+    "AddMember is private only. private_v1 is Borsh EnrollmentV1. The first registration binds the private roster and checks legacy IDs. Further registrations use the same binding.",
+    "RecordDeposit is private only. private_v1 encodes DepositContextV1 with Borsh. Admin enrollment initializes register and anchor together. Subsequent calls check the anchor without rewriting it.",
     "Attestation model: the program records and approves off-chain money events; it holds no value and no token transfers occur.",
-    "Unit variants (verify_sacco, confirm_deposit, approve/reject loan and expense) carry no args; arg names match the Instruction enum fields exactly.",
+    "ConfirmDeposit is private only. private_v1 encodes ConfirmationV1 with Borsh. All three roles require private authorization. Merge the last two mentions only when the member is the registered identity.",
+    "ApproveLoan is private only. private_v1 encodes ApprovalV1 with Borsh. The SACCO and committee signer are public. The authorized loan and review digest are private.",
+    "RejectLoan is private only. private_v1 encodes VoteV1 with a rejection digest. The public committee check is identical for approval and rejection.",
+    "DisburseLoan is private only. private_v1 encodes DisbursementV1 with Borsh. Only the SACCO, approver and shared register anchor are public. The receipt is pending grouped reporting.",
+    "RecordRepayment is private only. private_v1 encodes RepaymentV1 with Borsh. Include the original deposit acceptances and repayment history. After the first repayment, RecordDeposit requires DepositWithRepayments.",
+    "Unit variants (verify_sacco, approve_expense and reject_expense) carry no args. Argument names match the Instruction enum fields.",
     "Approval thresholds are pinned into loans and expenses at creation and validated against the live SACCO config, because an effect cannot read another shard.",
     "Accounts with init: true require authorization (signer: true) so plan can claim the empty shard, except config: initialize validates its deterministic program-derived address instead.",
     "In v1 verify_sacco is self-verification by the SACCO admin.",
@@ -175,7 +188,7 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
         accounts: &[
             AccountSpec {
                 name: "sacco",
-                writable: true,
+                writable: false,
                 signer: false,
                 init: false,
             },
@@ -191,10 +204,22 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 signer: true,
                 init: false,
             },
+            AccountSpec {
+                name: "roster",
+                writable: true,
+                signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "anchor",
+                writable: true,
+                signer: false,
+                init: false,
+            },
         ],
         args: &[ArgSpec {
-            name: "identity",
-            ty: ArgType::Scalar("account_id"),
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
         }],
     },
     InstructionSpec {
@@ -202,14 +227,14 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
         accounts: &[
             AccountSpec {
                 name: "sacco",
-                writable: true,
+                writable: false,
                 signer: false,
                 init: false,
             },
             AccountSpec {
                 name: "member_account",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -222,6 +247,18 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 name: "recorder",
                 writable: false,
                 signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "register",
+                writable: true,
+                signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "anchor",
+                writable: true,
+                signer: false,
                 init: false,
             },
         ],
@@ -242,6 +279,10 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 name: "reference",
                 ty: ArgType::Scalar("string"),
             },
+            ArgSpec {
+                name: "private_v1",
+                ty: ArgType::Scalar("bytes"),
+            },
         ],
     },
     InstructionSpec {
@@ -250,13 +291,13 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
             AccountSpec {
                 name: "deposit",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
                 name: "member_account",
                 writable: false,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -266,7 +307,10 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 init: false,
             },
         ],
-        args: NONE,
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
     },
     InstructionSpec {
         name: "apply_loan",
@@ -280,7 +324,7 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
             AccountSpec {
                 name: "member_account",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -296,20 +340,10 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 init: false,
             },
         ],
-        args: &[
-            ArgSpec {
-                name: "amount",
-                ty: ArgType::Scalar("u128"),
-            },
-            ArgSpec {
-                name: "purpose",
-                ty: ArgType::Scalar("string"),
-            },
-            ArgSpec {
-                name: "required_approvals",
-                ty: ArgType::Scalar("u8"),
-            },
-        ],
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
     },
     InstructionSpec {
         name: "approve_loan",
@@ -323,7 +357,7 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
             AccountSpec {
                 name: "loan",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -333,7 +367,10 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 init: false,
             },
         ],
-        args: NONE,
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
     },
     InstructionSpec {
         name: "reject_loan",
@@ -347,7 +384,7 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
             AccountSpec {
                 name: "loan",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -357,27 +394,30 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 init: false,
             },
         ],
-        args: NONE,
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
     },
     InstructionSpec {
         name: "disburse_loan",
         accounts: &[
             AccountSpec {
                 name: "sacco",
-                writable: true,
+                writable: false,
                 signer: false,
                 init: false,
             },
             AccountSpec {
                 name: "member_account",
                 writable: false,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
                 name: "loan",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -386,37 +426,49 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 signer: true,
                 init: false,
             },
-        ],
-        args: &[
-            ArgSpec {
-                name: "evidence_cid",
-                ty: ArgType::Scalar("string"),
+            AccountSpec {
+                name: "receipt",
+                writable: true,
+                signer: true,
+                init: true,
             },
-            ArgSpec {
-                name: "principal",
-                ty: ArgType::Scalar("u128"),
+            AccountSpec {
+                name: "register",
+                writable: true,
+                signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "anchor",
+                writable: true,
+                signer: false,
+                init: false,
             },
         ],
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
     },
     InstructionSpec {
         name: "record_repayment",
         accounts: &[
             AccountSpec {
                 name: "sacco",
-                writable: true,
+                writable: false,
                 signer: false,
                 init: false,
             },
             AccountSpec {
                 name: "member_account",
                 writable: false,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
                 name: "loan_account",
                 writable: true,
-                signer: false,
+                signer: true,
                 init: false,
             },
             AccountSpec {
@@ -425,21 +477,29 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
                 signer: true,
                 init: false,
             },
+            AccountSpec {
+                name: "receipt",
+                writable: true,
+                signer: true,
+                init: true,
+            },
+            AccountSpec {
+                name: "register",
+                writable: true,
+                signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "anchor",
+                writable: false,
+                signer: false,
+                init: false,
+            },
         ],
-        args: &[
-            ArgSpec {
-                name: "loan",
-                ty: ArgType::Scalar("account_id"),
-            },
-            ArgSpec {
-                name: "amount",
-                ty: ArgType::Scalar("u128"),
-            },
-            ArgSpec {
-                name: "reference",
-                ty: ArgType::Scalar("string"),
-            },
-        ],
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
     },
     InstructionSpec {
         name: "propose_expense",
@@ -651,10 +711,10 @@ pub fn variant_name(instruction: &Instruction) -> &'static str {
         Instruction::AddSupervisor { .. } => "add_supervisor",
         Instruction::AddMember { .. } => "add_member",
         Instruction::RecordDeposit { .. } => "record_deposit",
-        Instruction::ConfirmDeposit => "confirm_deposit",
+        Instruction::ConfirmDeposit { .. } => "confirm_deposit",
         Instruction::ApplyLoan { .. } => "apply_loan",
-        Instruction::ApproveLoan => "approve_loan",
-        Instruction::RejectLoan => "reject_loan",
+        Instruction::ApproveLoan { .. } => "approve_loan",
+        Instruction::RejectLoan { .. } => "reject_loan",
         Instruction::DisburseLoan { .. } => "disburse_loan",
         Instruction::RecordRepayment { .. } => "record_repayment",
         Instruction::ProposeExpense { .. } => "propose_expense",

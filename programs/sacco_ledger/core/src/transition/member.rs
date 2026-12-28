@@ -43,7 +43,12 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
                         .expect("share capital balance overflow");
                 }
             }
-            Some(encode(&member))
+            let bytes = encode(&member);
+            assert!(
+                bytes.len() <= super::register::MAX_BYTES,
+                "Member exceeds private shard budget"
+            );
+            Some(bytes)
         }
         MemberEffect::AttachLoan {
             sacco,
@@ -64,10 +69,23 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
                 "Member loan limit reached"
             );
             member.loan_ids.push(loan);
-            Some(encode(&member))
+            let bytes = encode(&member);
+            assert!(
+                bytes.len() <= super::register::MAX_BYTES,
+                "Member exceeds private shard budget"
+            );
+            Some(bytes)
         }
-        MemberEffect::AuthorizeIdentity { signer } => {
-            let member: Member = decode(pre).expect("Member shard must hold valid Member data");
+        MemberEffect::CheckLoan { sacco, loan } => {
+            let member = decode_member(pre, sacco);
+            assert!(
+                member.loan_ids.contains(&loan),
+                "Loan not attached to this member"
+            );
+            None
+        }
+        MemberEffect::AuthorizeIdentity { sacco, signer } => {
+            let member = decode_member(pre, sacco);
             assert_eq!(
                 member.identity, signer,
                 "Only the member can confirm their deposit"
@@ -81,8 +99,8 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
 #[must_use]
 pub fn decode_member(pre: &[u8], sacco: AccountId) -> Member {
     let member: Member = decode(pre).expect("Member shard must hold valid Member data");
-    assert_eq!(
-        member.sacco_id, sacco,
+    assert!(
+        member.sacco_id == sacco,
         "Member belongs to a different SACCO"
     );
     member

@@ -7,6 +7,42 @@ use sacco_ledger_core::transition;
 #[must_use]
 pub fn apply(effect: Effect, pre: &[u8]) -> Option<Vec<u8>> {
     match effect {
+        Effect::RosterAnchor {
+            binding,
+            initialize,
+        } => transition::register::bind(pre, binding, initialize),
+        Effect::Roster {
+            sacco,
+            identity,
+            previous,
+            initialize,
+        } => transition::roster::append(pre, sacco, identity, previous, initialize),
+        Effect::DepositAnchor { binding, enroll } => {
+            transition::register::bind(pre, binding, enroll)
+        }
+        Effect::DisbursementReceipt(entry) => {
+            transition::register::disbursement_receipt(pre, &entry)
+        }
+        Effect::DisbursementRegister {
+            entry,
+            history,
+            enroll,
+        } => transition::register::record_disbursement(pre, &entry, &history, enroll),
+        Effect::PrivateReceipt(entry) => transition::register::receipt(pre, &entry),
+        Effect::DepositRegister {
+            entry,
+            history,
+            enroll,
+            repayments,
+        } => {
+            transition::register::accept_with_repayments(pre, *entry, &history, enroll, &repayments)
+        }
+        Effect::RepaymentReceipt(entry) => transition::register::repayment_receipt(pre, &entry),
+        Effect::RepaymentRegister {
+            entry,
+            history,
+            deposits,
+        } => transition::register::record_repayment(pre, &entry, &history, &deposits),
         Effect::Config(effect) => transition::config::apply(effect, pre),
         Effect::Sacco(effect) => transition::sacco::apply(effect, pre),
         Effect::Member(effect) => transition::member::apply(effect, pre),
