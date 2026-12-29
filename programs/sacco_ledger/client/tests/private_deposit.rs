@@ -4,6 +4,8 @@
 mod application;
 #[path = "../../tests/support/approval.rs"]
 mod approval;
+#[path = "private_deposit/auditor.rs"]
+mod auditor;
 #[path = "../../tests/support/deposit.rs"]
 mod deposit;
 #[path = "../../tests/support/disbursement.rs"]
@@ -71,7 +73,7 @@ fn mixed_deposit_guest_round_trip() {
     };
     *prior = account;
     let public_payment = [aid(1), aid(2), root.shard_selectors[5].account_id];
-    let (effects, [credited, receipt, register]) = execute(
+    let (effects, [credited, receipt, register], notes) = execute_notes(
         program.clone(),
         (root, witnesses),
         [6, 7, 9],
@@ -98,6 +100,7 @@ fn mixed_deposit_guest_round_trip() {
         })
     ));
 
+    auditor::deposit_checks(&notes, &credited, &receipt);
     let before = credited.data.shard(PROGRAM).clone();
     let confirmation = deposit::confirmation_fixture(receipt, credited);
     assert!(confirmation.0.authorized_accounts.is_empty());
@@ -193,8 +196,9 @@ fn check_disbursement(
     let mut expected = decode::<Loan>(loan.data.shard(PROGRAM)).expect("approved");
     let ctx = disbursement::request();
     let call = disbursement::fixture(member, loan, register);
-    let (effects, [member, post, receipt, register]) =
-        execute(program.clone(), call, [6, 10, 11, 9], &public);
+    let (effects, [member, post, receipt, register], mut notes) =
+        execute_notes(program.clone(), call, [6, 10, 11, 9], &public);
+    auditor::payout(&notes, &receipt);
     assert!(
         matches!(effects.as_slice(),[Effect::Sacco(SaccoEffect::DisburseLoan{approver,enroll:false}),Effect::DepositAnchor{binding,enroll:false}]
         if *approver==aid(2) && *binding==commitment(aid(1),ctx.accounts[3].id()))
@@ -224,10 +228,12 @@ fn check_disbursement(
         ctx.deposits = vec![deposit.clone()];
         ctx.history = history.clone();
         ctx.expected = history.len() as u64 + 1;
-        let [member, loan, register] = state;
-        let call = repayment::fixture(&ctx, member, loan, register);
-        let (effects, [member, loan, receipt, register]) =
-            execute(program.clone(), call, [6, 10, tag, 9], &public);
+        let [member, prior_loan, register] = state;
+        let call = repayment::fixture(&ctx, member, prior_loan.clone(), register);
+        let (effects, [member, loan, receipt, register], updates) =
+            execute_notes(program.clone(), call, [6, 10, tag, 9], &public);
+        auditor::loan_checks(&notes, &updates, &loan, &receipt, tag, amount, &prior_loan);
+        notes.extend(updates);
         assert!(
             matches!(effects.as_slice(),[Effect::Sacco(SaccoEffect::RecordRepayment{approver}),Effect::DepositAnchor{binding,enroll:false}]
             if *approver==aid(2) && *binding==commitment(aid(1),ctx.accounts[3].id()))
@@ -264,10 +270,20 @@ fn check_disbursement(
 
 fn execute<const N: usize>(
     program: Program,
-    (root, witnesses): (RootCall, Vec<PrivateWitness>),
+    call: (RootCall, Vec<PrivateWitness>),
     tags: [u8; N],
     expected_public: &[nssa_core::account::AccountId],
 ) -> (Vec<Effect>, [Account; N]) {
+    let (effects, accounts, _) = execute_notes(program, call, tags, expected_public);
+    (effects, accounts)
+}
+
+fn execute_notes<const N: usize>(
+    program: Program,
+    (root, witnesses): (RootCall, Vec<PrivateWitness>),
+    tags: [u8; N],
+    expected_public: &[nssa_core::account::AccountId],
+) -> (Vec<Effect>, [Account; N], Vec<nssa_core::PrivateAction>) {
     let (output, proof) = execute_and_prove(
         ProvingInput {
             shard_selectors: root.shard_selectors,
@@ -315,5 +331,5 @@ fn execute<const N: usize>(
             .expect("fixture account")
             .1
     };
-    (effects, tags.map(read))
+    (effects, tags.map(read), output.private_actions)
 }

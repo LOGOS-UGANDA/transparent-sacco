@@ -30,7 +30,7 @@ fn reject(mut state: V03State, tx: &PrivacyPreservingTransaction) {
     assert!(state == before, "a rejected transaction changed LEZ state");
 }
 
-fn public_matches(
+pub(super) fn public_matches(
     out: &nssa_core::PrivacyPreservingCircuitOutput,
     expected: &[(AccountId, Option<Vec<u8>>)],
     program: AccountId,

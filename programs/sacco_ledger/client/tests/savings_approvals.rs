@@ -21,6 +21,8 @@ use sacco_ledger_core::{
 };
 use sacco_ledger_local_client::savings_signatures::SavingsSignatures;
 
+#[path = "savings_approvals/capital.rs"]
+mod capital;
 #[path = "savings_approvals/mixed.rs"]
 mod mixed;
 #[path = "savings_approvals/publication.rs"]
