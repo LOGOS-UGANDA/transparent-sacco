@@ -8,6 +8,7 @@ pub mod apply;
 #[cfg(target_os = "linux")]
 pub mod checkpoint_store;
 pub mod plan;
+mod reporting;
 
 pub use apply::apply;
 pub use plan::plan;

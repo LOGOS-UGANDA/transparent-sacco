@@ -37,6 +37,7 @@ pub struct Register {
     // Independent category, kept across every subsequent deposit.
     disbursements: CategoryLog,
     repayments: CategoryLog,
+    reporting: Option<Box<savings::grouped::ledger::Position>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -92,6 +93,7 @@ impl Register {
             counts: [0; 2],
             disbursements: CategoryLog::default(),
             repayments: CategoryLog::default(),
+            reporting: None,
         }
     }
 
@@ -305,6 +307,19 @@ fn load(pre: &[u8], sacco: AccountId, enroll: bool) -> Register {
     if let Ok(book) = crate::codec::decode::<Register>(pre) {
         return book;
     }
+    // Before reporting, all four streams occupied exactly 160 bytes.
+    if let Ok((sacco, tip, counts, disbursements, repayments)) =
+        crate::codec::decode::<(AccountId, [u8; 32], [u64; 2], CategoryLog, CategoryLog)>(pre)
+    {
+        return Register {
+            sacco,
+            tip,
+            counts,
+            disbursements,
+            repayments,
+            reporting: None,
+        };
+    }
     // Previous layouts were exactly 120 bytes (with disbursements) or
     // 80 bytes (deposits only). Decode whole records, never a prefix.
     let (sacco, tip, counts, disbursements) =
@@ -321,6 +336,7 @@ fn load(pre: &[u8], sacco: AccountId, enroll: bool) -> Register {
         counts,
         disbursements,
         repayments: CategoryLog::default(),
+        reporting: None,
     }
 }
 

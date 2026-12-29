@@ -21,6 +21,10 @@ path = "src/bin/sacco_ledger.rs"
 name = "savings_probe"
 path = "src/bin/savings_probe.rs"
 
+[[bin]]
+name = "capital_probe"
+path = "src/bin/capital_probe.rs"
+
 [dependencies]
 nssa_core = { git = "https://github.com/logos-blockchain/logos-execution-zone.git", tag = "v0.3.1", package = "lee_core" }
 sacco_ledger_program = { path = "../..", package = "sacco_ledger_program" }

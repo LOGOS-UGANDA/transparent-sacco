@@ -21,6 +21,9 @@ pub fn signer(account: &AccountMeta, rule: &str) -> nssa_core::account::AccountI
 pub fn plan(input: &PlanInput, instruction: Instruction) -> Plan {
     let mut plan = Plan::new(input);
     match instruction {
+        Instruction::PublishGroupedTotals { private_v1 } => {
+            crate::reporting::plan(input, &mut plan, &private_v1);
+        }
         Instruction::Initialize => {
             let [config] = <&[_; 1]>::try_from(input.accounts.as_slice())
                 .expect("Initialize requires exactly 1 account");

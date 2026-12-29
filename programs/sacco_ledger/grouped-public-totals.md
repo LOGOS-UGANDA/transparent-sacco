@@ -1,10 +1,31 @@
 # Grouped public totals for Transparent SACCO
 
-**Phase 4, issue #6 · Option B · Local grouped savings publication**
+**Phase 4, issue #6 · Option B · Grouped reporting in the main ledger**
 
 A member should be able to check a private receipt as soon as it is final. Everyone else should be able to see how much the SACCO received or paid out once a group is safe to publish. The public number may lag behind the private records. Logos records money movements made elsewhere.
 
-The pilot rules were approved on 2026-12-27. The local pilot calculates savings, saves the review position, checks two signatures and simulates publishing a group in memory. Live submission stays disabled. The [roadmap](../../docs/roadmap-sacco-pivot.md#L102-L111) and [visibility table](../../docs/roadmap-sacco-pivot.md#L170-L182) define the scope.
+The main ledger now supports grouped reporting in local tests. Live wallet submission stays disabled. The [roadmap](../../docs/roadmap-sacco-pivot.md#L102-L111) and [visibility table](../../docs/roadmap-sacco-pivot.md#L170-L182) define the scope.
+
+## From private receipts to a public summary
+
+Five members each save UGX 100,000. A preparer and a different reviewer agree on which payments to check. A sixth member saves UGX 100,000 while the first group is being reviewed. The SACCO has recorded UGX 600,000 privately. The first approved public increase is **UGX 500,000**. The sixth payment waits. When four more members join that pending group, the next approved increase is UGX 500,000. The public savings total reaches UGX 1,000,000. The first summary still says UGX 500,000.
+
+The [main ledger test](tests/grouped_reporting.rs) records deposits through the normal instruction. The [compiled program test](client/tests/savings_approvals/capital.rs) starts with a register prepared using the four payment transitions. Both use fictional data.
+
+1. **Record the payment.** Keep the receipt private. The register remembers each accepted payment in order.
+2. **Freeze the review.** The two signers use `PublishGroupedTotals` with `settle = false`. The ledger checks the entire payment history against the authorized register. A missing or invented payment stops the update. The private register saves the cutoff and a fingerprint of the review. No public balance changes.
+3. **Publish together.** Both signers use the same instruction with `settle = true`. The ledger checks the frozen review and current SACCO state. Savings and shares can qualify separately. Loan principal and repayments always qualify together. The approved reports, public balances and private bookmarks all succeed together or all remain unchanged. Expenses keep their existing value.
+4. **Take a snapshot.** The existing `PostPeriodSummary` instruction copies the published totals. It cannot add missing payments. A snapshot describes what was public at that point. It does not certify that every private payment has cleared review.
+
+If the opening totals or committee change, repeat the review against the latest state. A replacement freeze must identify the pending review using the current register. It invalidates the old approval and leaves all release positions unchanged. If a summary has already closed the pending month, use the first month after the latest summary and check the complete pending group again.
+
+### Private client requirements
+
+Use only the private LEZ transaction path. The [interface](idl/src/lib.rs) appends one instruction to the existing list. Its `private_v1` field contains a Borsh-encoded [request](core/src/transition/register/savings/grouped.rs). Never paste it into a public JSON call, a diagnostic log or a public report. The register is the private authorized account. The public accounts are its binding address, the SACCO, four derived report addresses, the preparer and the reviewer. Only those two public signers authorize the transaction. Unreleased report addresses receive no write.
+
+Keep the frozen input, fresh random salt and review evidence private until settlement. The wallet must retain the approved book and supply complete histories including later payments. At settlement the original cutoff controls the amounts. For another review, read the current register and its [reporting position](core/src/transition/register/savings/grouped/ledger.rs). An initial freeze starts with zero release positions and requires matching opening totals. Existing nonzero public payment totals without reporting positions need separate reconciliation before adoption.
+
+The local implementation accepts at most 128 combined historical deposits, payouts and repayments. Older register layouts are read on the ledger. Existing pilot files and deployed accounts have not been migrated. People must still reconcile provider statements, verify independent signers and check what outsiders could infer. The remaining sections explain the policy and earlier experiments, including the separate savings-only pilot.
 
 ## A report the team can explain
 
@@ -213,6 +234,74 @@ For each rejected transaction compare the entire LEZ state before and after the 
 | Proof prepared, then public total or role changes, or the report address is already occupied | No publication changes on either side. Preserve the competing change. |
 | Missing witness, ordinary public request, wrong register or modified public effect | Reject. Inspect the serialized message before signing to check for private data. |
 | A late receipt arrives or the wallet restarts | Preserve the approved boundary and later entries. Rebuild from the current register and renew signatures where required. |
+
+## Local share capital and savings pilot
+
+Savings are money a member saves. Share capital is money a member puts into ownership of the SACCO. If someone saves UGX 100,000 and buys UGX 50,000 in shares, the private register keeps two separate entries. Neither individual amount belongs in a public report.
+
+Think of two bookmarks in the same payment book. Each marks the last payment of its kind that the SACCO has reported. Before using either bookmark, the program checks the complete recorded history. Confirming a payment adds no money. Leaving out an accepted entry fails the check. A payment arriving after the group is frozen waits for the next review.
+
+Each group needs at least five distinct members. All payments from one member together can make up at most 40% of that group's increase. The preparer and independent reviewer sign the review and settlement. They can withhold either group or both. They must check outside information, including figures that would let someone subtract visible savings from a combined total to learn hidden shares. This pilot publishes no combined deposit figure.
+
+The local test starts with zero reported balances and uses fictional payments. All figures are in UGX.
+
+| Review | Reported savings to date | Reported shares to date | What happened privately |
+| --- | ---: | ---: | --- |
+| 1 | 500,000 | 0 | Five savers qualified. Only two members had bought shares at the cutoff. |
+| 2 | 500,000 | 500,000 | Three more share buyers brought the group to five. Two new savers waited. |
+| 3 | 500,000 | 500,000 | Both groups met the number rules. The joint privacy review held both. |
+| 4 | 1,000,000 | 1,000,000 | Reviewers cleared both groups. No new payments were needed. |
+
+An unchanged public balance tells you only that no increase was published. The private explanation in this training example stays out of public reports.
+
+The Logos Execution Zone (LEZ) runs the private checks and public updates together at settlement. If the second report cannot be saved, neither balance changes and neither bookmark moves. The two report sequences advance independently.
+
+This is a separate local development test using `capital_probe` and a fresh register. It does not migrate earlier savings reports, generate secure production proofs or submit live payments. People still have to compare the register with provider statements and assess what outsiders might already know. The program cannot detect a real payment that nobody recorded without that outside evidence.
+
+## Local paired loan pilot
+
+A **disbursement** means the SACCO recorded that a borrower received the loan money. Approving a loan alone adds nothing. A **repayment** reduces the amount still owed on that loan. The pilot counts principal only. It records what happened outside the ledger and moves no money.
+
+Imagine two pages in one book. One lists money lent and the other lists principal paid back. Reviewers draw a line across both pages at the same time. Each page needs at least five distinct members in its pending group. No member can account for more than 40% of either group's increase. Several payments from one person count together. Each repayment must match the loan and borrower and fit within the remaining principal.
+
+Both groups wait if one is empty, too small, too concentrated or unsafe to disclose. Reviewers also check what the **difference** could reveal when combined with other information. Both reports use the same review month and report number. The public sees neither the reasons for a hold nor a list of borrowers.
+
+The six fictional reviews below start with no earlier loans. The last column explains the test privately.
+
+| Review | Reported lent to date (UGX) | Reported repaid to date (UGX) | What happened privately |
+| --- | ---: | ---: | --- |
+| 1 | 0 | 0 | Quiet month. No report issued. |
+| 2 | 0 | 0 | Five loans were recorded. Two repayments came after the cutoff. |
+| 3 | 0 | 0 | Only two borrowers had repaid by the cutoff. Three more repaid later. |
+| 4 | 0 | 0 | Both groups met the number rules. The privacy review held the pair. |
+| 5 | 500,000 | 100,000 | Reviewers cleared the pair. A later loan and repayment waited. |
+| 6 | 1,000,000 | 200,000 | The late entries joined four more loans and repayments. |
+
+At review 6, the **reported outstanding principal** is UGX 1,000,000 minus UGX 200,000, or **UGX 800,000**. Use the two figures from the same completed report. Never treat a held month as proof that nobody owes money. A SACCO with earlier loans would first need a verified opening history.
+
+This loan-only scenario uses a fresh register. A quiet loan category can delay publication for several months. Reviewers still need provider statements and local knowledge to assess disclosure risks.
+
+## One review for all four categories
+
+Imagine one confidential payment book with four bookmarks. The bookmarks show how far the SACCO has reported savings, shares, loans paid out and repayments. The preparer and reviewer agree on one cutoff for the whole book. Every later payment waits for the next review, even if it arrives before publication.
+
+The local LEZ pilot uses two signed steps. First it freezes the payment history and review decisions. Then it checks that approval again and saves the selected reports together. Both steps use the same register. The pilot checks for reused payment references, request IDs and receipts across categories.
+
+These are cumulative **reported** totals in UGX from a fictional SACCO starting at zero. The explanations are private training notes.
+
+| Review | Savings | Shares | Lent | Repaid | What happened privately |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 500,000 | 0 | 0 | 0 | Shares and repayments were held. The loan pair waited together. |
+| 2 | 500,000 | 500,000 | 500,000 | 100,000 | Savings waited while the other three groups cleared review. |
+| 3 | 500,000 | 500,000 | 500,000 | 100,000 | The combined figures could reveal too much. Reviewers held everything. |
+| 4 | 1,000,000 | 1,000,000 | 1,000,000 | 200,000 | All four groups cleared review. Each pending payment counted once. |
+| 5 | 1,000,000 | 1,000,000 | 1,000,000 | 200,000 | Quiet month. No new report or payment was added. |
+
+**A privacy hold** decides which groups can be included before publication. Savings and shares can clear separately. Loans and repayments always clear together. A joint privacy concern blocks all four. The pilot publishes no overall sum or reason for a hold.
+
+**A failed settlement** cancels the whole attempted update. If LEZ cannot save the fourth report, even the first three totals and all private bookmarks stay as they were. The approved group can then be retried against the unchanged state.
+
+This is a development test using synthetic entries and a fresh register. It does not migrate earlier pilot accounts, connect to live payments or produce production proofs. Reviewers must still reconcile outside records, verify who controls the signing accounts and check what other information could reveal. The pilot needs the complete bounded history, so it cannot yet serve a growing live payment book.
 
 ## Implementation proposal for the ledger team
 

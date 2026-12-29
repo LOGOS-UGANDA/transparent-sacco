@@ -47,6 +47,12 @@ pub enum Effect {
         history: Vec<crate::transition::register::RepaymentEntry>,
         deposits: Vec<crate::transition::register::Entry>,
     },
+    ReportingPosition(Box<crate::transition::register::savings::grouped::ledger::Advance>),
+    GroupedTotals {
+        opening: [u8; 32],
+        increases: [Option<u128>; 4],
+    },
+    GroupedReport(Vec<u8>),
 }
 
 /// Effects on the singleton config shard.

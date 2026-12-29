@@ -7,6 +7,14 @@ use sacco_ledger_core::transition;
 #[must_use]
 pub fn apply(effect: Effect, pre: &[u8]) -> Option<Vec<u8>> {
     match effect {
+        Effect::ReportingPosition(change) => Some(change.apply(pre)),
+        Effect::GroupedTotals { opening, increases } => {
+            crate::reporting::totals(pre, opening, increases)
+        }
+        Effect::GroupedReport(data) => {
+            assert!(pre.is_empty(), "Report already published");
+            Some(data)
+        }
         Effect::RosterAnchor {
             binding,
             initialize,

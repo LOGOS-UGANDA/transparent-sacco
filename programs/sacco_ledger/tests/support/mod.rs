@@ -22,6 +22,7 @@ mod deposit;
 pub mod disbursement;
 pub mod enrollment;
 pub mod repayment;
+pub mod reporting;
 pub use deposit::*;
 /// A different program, used to prove shard ownership is enforced.
 pub const OTHER_PROGRAM: AccountId = AccountId::new([0xBB; 32]);

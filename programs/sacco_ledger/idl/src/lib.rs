@@ -65,6 +65,7 @@ const TYPE_DEFS: &[(&str, &[(&str, &str)])] = &[(
 
 /// Notes copied into the artifact for client authors.
 const NOTES: &[&str] = &[
+    "PublishGroupedTotals is private only. private_v1 encodes grouped::Request with Borsh. Freeze, then settle. Report PDAs are initialized only for released categories. Only the register, preparer and reviewer authorize.",
     "ApplyLoan is private only. private_v1 encodes ApplicationV1 with Borsh. Only the SACCO is public. Omit the final mention only when the member is the registered applicant. Reserve evidence bytes for later disbursement.",
     "AddMember is private only. private_v1 is Borsh EnrollmentV1. The first registration binds the private roster and checks legacy IDs. Further registrations use the same binding.",
     "RecordDeposit is private only. private_v1 encodes DepositContextV1 with Borsh. Admin enrollment initializes register and anchor together. Subsequent calls check the anchor without rewriting it.",
@@ -76,7 +77,7 @@ const NOTES: &[&str] = &[
     "RecordRepayment is private only. private_v1 encodes RepaymentV1 with Borsh. Include the original deposit acceptances and repayment history. After the first repayment, RecordDeposit requires DepositWithRepayments.",
     "Unit variants (verify_sacco, approve_expense and reject_expense) carry no args. Argument names match the Instruction enum fields.",
     "Approval thresholds are pinned into loans and expenses at creation and validated against the live SACCO config, because an effect cannot read another shard.",
-    "Accounts with init: true require authorization (signer: true) so plan can claim the empty shard, except config: initialize validates its deterministic program-derived address instead.",
+    "Initialized accounts require authorization except for the deterministic config and grouped report addresses checked by the program.",
     "In v1 verify_sacco is self-verification by the SACCO admin.",
 ];
 
@@ -677,6 +678,69 @@ pub const INSTRUCTIONS: &[InstructionSpec] = &[
             ty: ArgType::Scalar("u8"),
         }],
     },
+    InstructionSpec {
+        name: "publish_grouped_totals",
+        accounts: &[
+            AccountSpec {
+                name: "register",
+                writable: true,
+                signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "anchor",
+                writable: false,
+                signer: false,
+                init: false,
+            },
+            AccountSpec {
+                name: "sacco",
+                writable: true,
+                signer: false,
+                init: false,
+            },
+            AccountSpec {
+                name: "savings_report",
+                writable: true,
+                signer: false,
+                init: true,
+            },
+            AccountSpec {
+                name: "shares_report",
+                writable: true,
+                signer: false,
+                init: true,
+            },
+            AccountSpec {
+                name: "disbursement_report",
+                writable: true,
+                signer: false,
+                init: true,
+            },
+            AccountSpec {
+                name: "repayment_report",
+                writable: true,
+                signer: false,
+                init: true,
+            },
+            AccountSpec {
+                name: "preparer",
+                writable: false,
+                signer: true,
+                init: false,
+            },
+            AccountSpec {
+                name: "reviewer",
+                writable: false,
+                signer: true,
+                init: false,
+            },
+        ],
+        args: &[ArgSpec {
+            name: "private_v1",
+            ty: ArgType::Scalar("bytes"),
+        }],
+    },
 ];
 
 /// Return the declarative account metadata for an instruction name.
@@ -703,6 +767,7 @@ pub fn instruction_accounts_json(name: &str) -> Option<String> {
 #[must_use]
 pub fn variant_name(instruction: &Instruction) -> &'static str {
     match instruction {
+        Instruction::PublishGroupedTotals { .. } => "publish_grouped_totals",
         Instruction::Initialize => "initialize",
         Instruction::RegisterSacco { .. } => "register_sacco",
         Instruction::VerifySacco => "verify_sacco",

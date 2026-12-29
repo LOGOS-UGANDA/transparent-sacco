@@ -421,6 +421,9 @@ pub enum Instruction {
     /// - Sacco account (mut)
     /// - Admin account (signer)
     SetRequiredApprovals { required_approvals: u8 },
+    /// Private-only Borsh grouped::Request. Freeze first, then settle.
+    #[serde(skip_deserializing)]
+    PublishGroupedTotals { private_v1: Vec<u8> },
 }
 
 /// Seed for the singleton config PDA.

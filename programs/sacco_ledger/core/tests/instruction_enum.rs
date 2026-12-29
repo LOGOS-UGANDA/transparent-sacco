@@ -68,6 +68,9 @@ fn every_variant_round_trips() {
         Instruction::SetRequiredApprovals {
             required_approvals: 2,
         },
+        Instruction::PublishGroupedTotals {
+            private_v1: vec![1, 2, 3],
+        },
     ] {
         round_trip(instruction);
     }

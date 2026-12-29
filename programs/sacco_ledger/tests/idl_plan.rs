@@ -77,6 +77,7 @@ fn samples() -> Vec<Instruction> {
         Instruction::SetRequiredApprovals {
             required_approvals: 2,
         },
+        support::reporting::call(&support::reporting::all_reports()),
     ]
 }
 
@@ -85,13 +86,16 @@ fn idl_account_flags_match_planned_effects_and_signer_authorization() {
     let samples = samples();
     assert_eq!(samples.len(), INSTRUCTIONS.len());
 
+    let reporting = support::reporting::roles(&support::reporting::all_reports());
     for (index, (instruction, spec)) in samples.iter().zip(INSTRUCTIONS).enumerate() {
         let accounts: Vec<_> = spec
             .accounts
             .iter()
             .enumerate()
             .map(|(slot, account)| {
-                let account_id = if spec.name == "initialize" && account.name == "config" {
+                let account_id = if spec.name == "publish_grouped_totals" {
+                    reporting[slot].account_id
+                } else if spec.name == "initialize" && account.name == "config" {
                     compute_config_pda(PROGRAM)
                 } else if spec.name == "add_member" {
                     support::enrollment::accounts(&support::enrollment::enrollment(
@@ -173,6 +177,9 @@ fn idl_account_flags_match_planned_effects_and_signer_authorization() {
 
 fn effect_writes_shard(effect: &Effect) -> bool {
     match effect {
+        Effect::ReportingPosition(_) | Effect::GroupedReport(_) | Effect::GroupedTotals { .. } => {
+            true
+        }
         Effect::Config(ConfigEffect::Init { .. }) => true,
         Effect::Sacco(effect) => !matches!(
             effect,
@@ -208,6 +215,8 @@ fn effect_writes_shard(effect: &Effect) -> bool {
 
 fn effect_initializes_shard(effect: &Effect) -> bool {
     match effect {
+        Effect::GroupedReport(_) => true,
+        Effect::ReportingPosition(_) | Effect::GroupedTotals { .. } => false,
         Effect::Config(ConfigEffect::Init { .. })
         | Effect::Sacco(SaccoEffect::Register { .. })
         | Effect::Member(MemberEffect::Init { .. })

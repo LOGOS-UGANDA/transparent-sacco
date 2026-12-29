@@ -4,6 +4,7 @@ use crate::{AccountId, DepositType};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod checkpoint;
+pub mod grouped;
 
 #[cfg(test)]
 mod tests;
@@ -130,23 +131,38 @@ fn calculate(
         return Err(Error::InvalidOpening);
     }
     verify(frozen, deposits, repayments)?;
+    category_review(opening, deposits, DepositType::Savings)
+}
 
+// Only call after authenticating the full mixed history and opening cutoff.
+fn category_review(
+    opening: Opening,
+    deposits: &[Entry],
+    kind: DepositType,
+) -> Result<Review, Error> {
+    review_amounts(
+        opening,
+        deposits.iter().filter_map(|entry| {
+            let p = &entry.request.payment;
+            (p.deposit_type == kind).then_some((entry.category_number, p.member_id, p.amount))
+        }),
+    )
+}
+
+fn review_amounts(
+    opening: Opening,
+    rows: impl Iterator<Item = (u64, AccountId, u128)>,
+) -> Result<Review, Error> {
     let mut prior = 0_u128;
     let mut increase = 0_u128;
     let mut members = BTreeMap::new();
-    for entry in deposits {
-        let payment = &entry.request.payment;
-        if payment.deposit_type != DepositType::Savings {
-            continue;
-        }
-        if entry.category_number <= opening.through {
-            prior = prior.checked_add(payment.amount).ok_or(Error::Overflow)?;
+    for (number, member, amount) in rows {
+        if number <= opening.through {
+            prior = prior.checked_add(amount).ok_or(Error::Overflow)?;
         } else {
-            increase = increase
-                .checked_add(payment.amount)
-                .ok_or(Error::Overflow)?;
-            let member = members.entry(payment.member_id).or_insert(0_u128);
-            *member = member.checked_add(payment.amount).ok_or(Error::Overflow)?;
+            increase = increase.checked_add(amount).ok_or(Error::Overflow)?;
+            let sum = members.entry(member).or_insert(0_u128);
+            *sum = sum.checked_add(amount).ok_or(Error::Overflow)?;
         }
     }
     if prior != opening.reported {

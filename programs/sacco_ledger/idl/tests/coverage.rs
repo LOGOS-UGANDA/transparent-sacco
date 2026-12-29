@@ -62,6 +62,9 @@ fn samples() -> Vec<Instruction> {
         Instruction::SetRequiredApprovals {
             required_approvals: 2,
         },
+        Instruction::PublishGroupedTotals {
+            private_v1: vec![1, 2, 3],
+        },
     ]
 }
 
@@ -143,7 +146,16 @@ fn init_accounts_require_signers_except_the_derived_config_pda() {
     for spec in INSTRUCTIONS {
         for account in spec.accounts {
             if account.init {
-                if spec.name == "initialize" && account.name == "config" {
+                if (spec.name == "initialize" && account.name == "config")
+                    || (spec.name == "publish_grouped_totals"
+                        && matches!(
+                            account.name,
+                            "savings_report"
+                                | "shares_report"
+                                | "disbursement_report"
+                                | "repayment_report"
+                        ))
+                {
                     assert!(
                         !account.signer,
                         "the deterministic config PDA must not require a wallet signer"
