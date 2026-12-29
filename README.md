@@ -84,7 +84,7 @@ Progress against the [pivot roadmap](./docs/roadmap-sacco-pivot.md). A phase is 
 | 1 · Domain model and LEZ program | 2–4 | Done. `sacco_ledger` runs all 19 IDL instructions on `lee_core` v0.3.1 with per-instruction tests, a generated IDL and CI. | [#3](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/3) (closed) |
 | 2 · Upgrade and deploy | 4 | Done. Deployed to a local sequencer with `logos-scaffold` and a successful `Initialize` call recorded in [docs/deploy.md](./docs/deploy.md). Public testnet deployment is deferred by decision. | [#4](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/4) (closed) |
 | 3 · Core and UI wiring | 5–7 | Done. `sacco_core` submits IDL instructions through the LEZ wallet; Member, Committee and Auditor views run in Basecamp; the demo flow is captured in [docs/screenshots/issue-5/](./docs/screenshots/issue-5/). | [#5](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/5) (closed) |
-| 4 · Privacy | 7–8 | Tracked by the phase owners in the issue. | [#6](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/6) (open) |
+| 4 · Privacy | 7–8 | [Team guide](docs/phase4-team-guide.md) · [Local pilot checks](docs/phase4-acceptance.md) · [Member guide](docs/privacy-for-members.md) | [#6](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/6) |
 | 5 · Storage and Messaging | 8–9 | Tracked by the phase owners in the issue. | [#7](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/7) (open) |
 | 6 · Package and publish | 9 | Tracked by the phase owners in the issue. | [#8](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/8) (open) |
 | 7 · Pilot and report | 10–12 | Tracked by the phase owners in the issue. | [#9](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/9) (open) |
