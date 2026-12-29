@@ -1,5 +1,8 @@
 use lee::program::Program;
 
+pub mod auditor;
+#[cfg(target_os = "linux")]
+pub mod private_bridge;
 pub mod savings_signatures;
 
 pub fn initialize_instruction_data(
@@ -12,6 +15,10 @@ pub fn instruction_data_from_json(
 ) -> anyhow::Result<nssa_core::program::InstructionData> {
     // Reject private operations before parsing legacy or versioned fields.
     let value: serde_json::Value = serde_json::from_str(json)?;
+    if value.get("PublishGroupedTotals").is_some() || value.as_str() == Some("PublishGroupedTotals")
+    {
+        anyhow::bail!("Grouped reporting requires a private transaction");
+    }
     if value.get("ApproveLoan").is_some() || value.as_str() == Some("ApproveLoan") {
         anyhow::bail!("Loan approvals cannot be submitted publicly");
     }
@@ -91,6 +98,17 @@ pub fn instruction_data_from_json(
 #[cfg(test)]
 mod tests {
     use super::{initialize_instruction_data, instruction_data_from_json};
+
+    #[test]
+    fn public_client_rejects_private_reporting() {
+        for value in [
+            r#""PublishGroupedTotals""#,
+            r#"{"PublishGroupedTotals":{"private_v1":[1,2,3]}}"#,
+        ] {
+            assert!(serde_json::from_str::<sacco_ledger_core::Instruction>(value).is_err());
+            assert!(instruction_data_from_json(value).is_err());
+        }
+    }
 
     #[test]
     fn initialize_instruction_uses_the_first_borsh_enum_variant() {
