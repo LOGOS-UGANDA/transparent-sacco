@@ -1,4 +1,5 @@
 #include "sacco_core_impl.h"
+#include "private_wallet.h"
 #include "sacco_ledger_client_ffi.h"
 
 #include <algorithm>
@@ -416,6 +417,22 @@ std::string SaccoCoreImpl::listPeriodSummaries() {
     return resultJson("indexed", history);
 }
 
+std::string SaccoCoreImpl::readMemberRecord(const std::string& reference) {
+    return sacco_private::request(4, reference);
+}
+
+std::string SaccoCoreImpl::inspectPrivateRecord(const std::string& reference) {
+    return sacco_private::request(1, reference);
+}
+
+std::string SaccoCoreImpl::freezeGroupedReport(const std::string& reference) {
+    return sacco_private::request(2, reference);
+}
+
+std::string SaccoCoreImpl::settleGroupedReport(const std::string& reference) {
+    return sacco_private::request(3, reference);
+}
+
 std::string SaccoCoreImpl::getAuditTrail() {
     return listPeriodSummaries();
 }
@@ -424,6 +441,9 @@ std::string SaccoCoreImpl::getAuditTrail() {
 
 std::string SaccoCoreImpl::dispatchInstruction(const std::string& instruction,
                                                const std::string& fieldsJson) {
+    if (instructionName(instruction) == "publish_grouped_totals") {
+        return errorJson("Grouped reports cannot be submitted publicly.");
+    }
     if (instructionName(instruction) == "add_member") {
         return errorJson("Membership cannot be submitted publicly.");
     }

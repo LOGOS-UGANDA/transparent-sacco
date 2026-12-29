@@ -19,7 +19,13 @@ echo '#pragma once
 struct LogosModuleContext {bool isContextReady(){return false;} std::string instancePersistencePath(){return {};}};' > "$out/logos_module_context.h"
 flags=(-std=c++20 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$out" -I"$out/src" -I"$2/lez/wallet-ffi")
 g++ "${flags[@]}" "$out/src/lez_core_module.cpp" "$dir/test_wallet.cpp" -o "$out/wallet"
-"$out/wallet"
+if [[ ${SACCO_TEST_GROUPED:-0} == 1 ]]; then
+    (cd programs && SACCO_WALLET_FIXTURES="$out" cargo test --locked -p sacco_ledger_program --test grouped_reporting -- --include-ignored)
+    "$out/wallet" "$out"
+    echo 'Grouped freeze and settlement requests reached the simulated private sender OK'
+else
+    "$out/wallet"
+fi
 echo 'Wallet roles, cleanup, alias, missing private accounts, secret filtering OK'
 # Compile the actual entry point and the public sender up to context access.
 # Reaching the rest of the sender aborts the test.
@@ -34,6 +40,10 @@ a=p.index('std::string SaccoCoreImpl::dispatchInstruction(')
 print(p[a:p.index('    if (!isContextReady()',a)]+'    std::abort();\n}')
 print('''int main(){
  SaccoCoreImpl app;
+for(auto name: {"PublishGroupedTotals","publish_grouped_totals","publishGroupedTotals"}) {
+    auto response = app.dispatchInstruction(name, R"({"private_v1":"secret-review"})");
+    assert(json::parse(response)["status"]=="error" && response.find("secret-review")==std::string::npos);
+}
  auto repaid=app.recordRepayment("member123","loan456","50000","secret-ref");
  assert(json::parse(repaid)["status"]=="error");
  for(auto field: {"member123","loan456","50000","secret-ref"}) assert(repaid.find(field)==std::string::npos);
@@ -70,4 +80,4 @@ PY
 sed 's/^private:/public:/' modules/sacco_core/src/sacco_core_impl.h > "$out/sacco_core_impl.h"
 g++ "${flags[@]}" "$out/guard.cpp" -o "$out/guard"
 "$out/guard"
-echo "Public dispatch blocked for registration, deposit, confirmation, application, approval, rejection, disbursement and repayment OK"
+echo "Public dispatch blocked for registration, deposit, confirmation, application, approval, rejection, disbursement, repayment and grouped totals OK"

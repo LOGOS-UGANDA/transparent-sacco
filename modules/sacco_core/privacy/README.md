@@ -51,6 +51,103 @@ registration, deposit, confirmation, loan application, voting, disbursement
 and repayment methods. It aborts if any public request
 reaches the context check. It does not submit a transaction or build Basecamp.
 
+## Grouped reporting wallet prototype (4G-B)
+
+Five fictional members save UGX 100,000 each. The Rust ledger test freezes
+the review and checks that public savings have not changed. A sixth receipt
+arrives. Settlement adds UGX 500,000 once. The ledger rejects a repeat.
+
+Run the extended test with the same paths as above, an absolute scratch
+directory in CARGO_TARGET_DIR and the Rust workspace dependencies available.
+
+```bash
+SACCO_TEST_GROUPED=1 bash modules/sacco_core/privacy/test.sh "$LEZ_MODULE" "$LEZ" "$JSON_HPP"
+```
+
+The [fixture test](../../../programs/sacco_ledger/tests/grouped_reporting.rs)
+writes the nine account IDs and exact serialized instructions for both
+steps to the temporary build directory. Use fictional data only. The
+[wallet harness](test_wallet.cpp) checks the account IDs, program shard,
+instruction bytes and roles at the simulated private sender.
+
+| Account | Wallet request |
+| --- | --- |
+| Register | Private |
+| Binding address, SACCO and four report addresses | Public without signatures |
+| Preparer and reviewer | Two distinct public accounts marked for signing |
+
+Two wallet errors are deliberately injected, one per step. The test checks
+that the sender reports failure and releases all identities. It also checks
+missing roles, a repeated signer, malformed instruction framing and that
+the app blocks public dispatch. The shorter default test skips the two
+Rust fixtures and still runs the public guard.
+
+This tests routing. The helper checks the outer instruction tag and length.
+It trusts the supplied program, account order and inner request. The real
+ledger must verify their meaning. The simulated wallet uses a placeholder
+program binary, never signs or broadcasts, and cannot demonstrate independent
+control of the two signing keys, inclusion, recovery or network privacy.
+Keep the patch isolated. See the [integration design](wallet-and-auditor-design.md).
+
+## Local app and wallet connection (4G-D1)
+
+Suppose an officer wants to check a UGX 50,000 repayment. The app can
+request that check using a one-time reference. The wallet decides which
+record the officer may inspect. The app can display the repayment amount.
+It must reject a reply that also contains the payment reference.
+
+This Linux pilot uses a local Unix socket between [SACCO core](../src/private_wallet.h)
+and the [Rust wallet host library](../../../programs/sacco_ledger/client/src/private_bridge.rs).
+It keeps the live wallet outside the public JSON instruction encoder. It
+does not install the experimental LEZ patch or start a wallet automatically.
+
+| App method | Host operation | Successful response |
+| --- | --- | --- |
+| inspectPrivateRecord | Inspection with a current grant and supervisor signature | One limited record |
+| freezeGroupedReport | Report approved with settle false | Pending transaction |
+| settleGroupedReport | Separately approved report with settle true | Pending transaction |
+
+### Host contract
+
+1. Run the host and app under the same trusted Linux user. Use listen in
+   a fresh directory under a private runtime directory. Give the app the
+   absolute socket path through SACCO_PRIVATE_SOCKET. Protect the runtime
+   directory and launch environment. Close the listener and remove the
+   session socket when the host ends the session.
+2. Authenticate the caller separately. Create one Inspection or Report for
+   the exact approved operation. Deliver its reference over an authenticated
+   private channel. Treat it as a bearer credential. Never log it, put it in
+   a command line or broadcast it through module events.
+3. On a dedicated worker accept a connection and call serve on that object
+   with the trusted WalletCore. The app sends one operation byte and 32
+   random bytes, then closes its write side. The host consumes the object
+   even when the request fails. A ticket expires after 60 seconds.
+4. For inspection, supply the [trusted grant](../../../programs/sacco_ledger/client/auditor.md),
+   confirm the scope with the supervisor before signing and refresh the
+   grant after signing. Never take the wallet state from the app.
+5. For reports, pin the local built-in program ID and binary. Each officer
+   signs the exact request with their role. The host must check the live
+   SACCO and network, durably reserve the approved action once, and reject
+   concurrent or stale reservations. Store the outcome privately. Missing
+   replies are uncertain. Reconcile finalized effects before retrying.
+   Two valid approval signatures do not establish separate human control
+   of the wallet's transaction signing keys.
+
+### Verification and limits
+
+From the repository root in the existing Linux build environment run
+`bash modules/sacco_core/privacy/test_bridge.sh "$JSON_HPP"` with an absolute
+CARGO_TARGET_DIR. The test builds the three C++ methods with a stand-in
+module context. It connects them to the real Rust ticket parser and
+synthetic responses. The separate main_ledger_grouped_settlement development
+test checks report approvals against the compiled ledger fixture.
+
+These checks do not run Basecamp or a sequencer. The host library still
+needs a running process with a trusted grant source, signer, private ticket
+delivery and durable reservation store. Without a configured host the app
+returns an unavailable record or unknown report status. There is no public
+fallback. Do not use real member data or claim a report has finalized.
+
 ## What happens when a member joins
 
 The [registration planner](../../../programs/sacco_ledger/src/plan.rs#L94) requires
