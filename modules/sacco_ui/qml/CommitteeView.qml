@@ -61,6 +61,12 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
             }
+            WalletRequest { bridge: root.bridge; Layout.fillWidth: true; reporting: true }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "Individual deposits and loans require the private wallet. Keep member details out of public expenses."
+            }
             RowLayout {
                 Layout.fillWidth: true
                 TextField {
@@ -71,33 +77,6 @@ Item {
                 Button {
                     text: "Refresh expense status"
                     onClicked: root.refreshExpenseStatus(expenseStatusAccount.text)
-                }
-            }
-
-            GroupBox {
-                title: "Record a deposit"
-                Layout.fillWidth: true
-                ColumnLayout {
-                    anchors.fill: parent
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        TextField { id: depMember; placeholderText: "member account"; Layout.fillWidth: true }
-                        TextField { id: depAccount; placeholderText: "new deposit account"; Layout.fillWidth: true }
-                        TextField {
-                            id: depAmount
-                            placeholderText: "amount"
-                            validator: IntValidator { bottom: 1 }
-                            Layout.fillWidth: true
-                        }
-                        ComboBox { id: depType; model: ["savings", "shareCapital"]; Layout.fillWidth: true }
-                        TextField { id: depRef; placeholderText: "mobile money / bank reference"; Layout.fillWidth: true; Layout.columnSpan: 2 }
-                    }
-                    Button {
-                        text: "Record deposit"
-                        onClicked: root.call("recordDeposit",
-                            [depMember.text, depAccount.text, depAmount.text, depType.currentText, depRef.text])
-                    }
                 }
             }
 
@@ -145,9 +124,6 @@ Item {
                     GridLayout {
                         Layout.fillWidth: true
                         columns: 3
-                        TextField { id: loanAccount; placeholderText: "loan account"; Layout.fillWidth: true }
-                        Button { text: "Approve loan"; onClicked: root.call("approveLoan", [loanAccount.text]) }
-                        Button { text: "Reject loan"; onClicked: root.call("rejectLoan", [loanAccount.text]) }
                         TextField {
                             id: approvalExpenseAccount
                             placeholderText: "expense account"
@@ -187,48 +163,6 @@ Item {
                     Button {
                         text: "Execute"
                         onClicked: root.call("executeExpense", [expAccount.text, executionAmount.text, executionEvidence.text])
-                    }
-                }
-            }
-
-            GroupBox {
-                title: "Loan disbursement and repayment"
-                Layout.fillWidth: true
-                ColumnLayout {
-                    anchors.fill: parent
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        TextField { id: disbAccount; placeholderText: "approved loan account"; Layout.fillWidth: true }
-                        TextField { id: disbMember; placeholderText: "member account"; Layout.fillWidth: true }
-                        TextField { id: disbCid; placeholderText: "disbursement evidence CID"; Layout.fillWidth: true }
-                        TextField {
-                            id: disbPrincipal
-                            placeholderText: "principal"
-                            validator: IntValidator { bottom: 1 }
-                            Layout.fillWidth: true
-                        }
-                    }
-                    Button {
-                        text: "Record disbursement"
-                        onClicked: root.call("disburseLoan", [disbMember.text, disbAccount.text, disbCid.text, disbPrincipal.text])
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        TextField { id: repMember; placeholderText: "member account"; Layout.fillWidth: true }
-                        TextField { id: repAccount; placeholderText: "loan account"; Layout.fillWidth: true }
-                        TextField {
-                            id: repAmount
-                            placeholderText: "amount"
-                            validator: IntValidator { bottom: 1 }
-                            Layout.fillWidth: true
-                        }
-                        TextField { id: repReference; placeholderText: "repayment reference"; Layout.fillWidth: true }
-                    }
-                    Button {
-                        text: "Record repayment"
-                        onClicked: root.call("recordRepayment", [repMember.text, repAccount.text, repAmount.text, repReference.text])
                     }
                 }
             }
