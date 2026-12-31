@@ -22,19 +22,54 @@ The table records the earlier local pilot run. Review [the single-wallet proposa
 
 ### Test coverage
 
-The Rust workspace passed 219 tests in the default run. Each of the eight
-tests that requires extra setup passed separately, giving 227 distinct tests.
-Those eight cover the native bridge, private deposit and loan lifecycle,
+The officer-link revision (`1c11751`) passed 223 default Rust tests. The eight
+opt-in tests passed separately, giving 231 distinct tests. The new tests
+exercise dual-role deposits and loan votes, attempts to omit or substitute
+the officer account, missing declarations and the private loan size limit.
+The eight opt-in tests cover the native bridge, private deposit and loan lifecycle,
 wallet fixtures, grouped savings, shares, paired loans, four-category
 settlement and settlement on the compiled main ledger. The IDL check
 confirmed the checked-in artifact is current. Clippy passed with warnings
 treated as errors. Qt and agent checks are separate from the Rust count.
 
+### Freshness check on the review build
+
+In two runs with the default two-second local blocks, the ledger advanced
+between deposit inclusion and the private read. The wallet stopped with
+`fresh run required after ledger advance`. Keep that check. On an isolated
+test network with an eight-second interval the Member balance and receipt
+and the supervisor receipt were verified. Wrong signers, a revoked login,
+a wrong member identity and a revoked supervisor grant were denied.
+
+To reproduce that timing on a slow machine, follow the setup below and
+use this local-only variation for the automatic read test. It changes the
+temporary sequencer configuration only. It does not measure proving speed.
+
+```bash
+SACCO_UI_PILOT=1 SACCO_AUTO_TEST=1 SACCO_UI_READS=1 bash <(
+  sed 's/block_create_timeout"\] = "2s"/block_create_timeout"] = "8s"/' scripts/private-localnet.sh
+) --deposit
+```
+
 ### Running the screens
 
 Use the build prerequisites in [the wallet guide](../modules/sacco_core/privacy/local-wallet-host.md).
 Use Linux, OpenSSH, Python with PySide6 Essentials and a fresh test wallet only.
-Rebuild the private_receipt example after changes. Run from the repository root.
+Rebuild both the guest and the private_receipt example after changes. Run from the repository root.
+A cached guest built before officer linking cannot decode new enrollments. If enrollment reports `Not all bytes read`, check the loaded guest and client revisions before trying a fresh fictional wallet. Never strip the officer field to make the old decoder accept a request.
+
+With the Linux build environment and an absolute CARGO_TARGET_DIR set, run these checks first.
+
+```bash
+unset RISC0_SKIP_BUILD
+export RISC0_DEV_MODE=1
+cargo build --locked --manifest-path programs/Cargo.toml -p sacco_ledger-methods
+export SACCO_GUEST_ELF="$CARGO_TARGET_DIR/riscv-guest/sacco_ledger-methods/sacco_ledger-guest/riscv32im-risc0-zkvm-elf/release/sacco_ledger.bin"
+test -s "$SACCO_GUEST_ELF"
+cargo test --locked --manifest-path programs/Cargo.toml -p sacco_ledger_local_client --test private_deposit mixed_deposit_guest_round_trip -- --ignored
+cargo build --locked --manifest-path programs/Cargo.toml -p sacco_ledger_local_client --example private_receipt
+```
+
 Keep the launcher, role enrollment directory and wallet under the trusted operator's control.
 
 For interactive review set SACCO_UI_PILOT=1 and leave SACCO_AUTO_TEST unset.

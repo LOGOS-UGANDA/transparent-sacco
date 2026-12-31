@@ -15,7 +15,7 @@ pub struct EnrollmentV1 {
     pub initialize: bool,
     /// Existing public IDs on first use, then the complete private history.
     pub previous: Vec<AccountId>,
-    /// Admin attests the member?s public officer ID, or no officer role.
+    /// Admin verifies the public officer account or declares no officer role.
     pub officer: Option<AccountId>,
 }
 
