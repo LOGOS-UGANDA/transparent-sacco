@@ -66,8 +66,8 @@ const TYPE_DEFS: &[(&str, &[(&str, &str)])] = &[(
 /// Notes copied into the artifact for client authors.
 const NOTES: &[&str] = &[
     "PublishGroupedTotals is private only. private_v1 encodes grouped::Request with Borsh. Freeze, then settle. Report PDAs are initialized only for released categories. Only the register, preparer and reviewer authorize.",
-    "ApplyLoan is private only. private_v1 encodes ApplicationV1 with Borsh. Only the SACCO is public. Omit the final mention only when the member is the registered applicant. Reserve evidence bytes for later disbursement.",
-    "AddMember is private only. private_v1 is Borsh EnrollmentV1. The first registration binds the private roster and checks legacy IDs. Further registrations use the same binding.",
+    "ApplyLoan is private only. private_v1 encodes ApplicationV1 with Borsh. Only the SACCO is public. Omit the final mention only when the member is the registered applicant. Reserve evidence bytes for later disbursement. Append officer: Option<AccountId> matching the enrolled public officer account exactly.",
+    "AddMember is private only. private_v1 is Borsh EnrollmentV1. The first registration binds the private roster and checks legacy IDs. Further registrations use the same binding. Append officer: Option<AccountId> verified by the enrolling admin. None attests no officer role. Older unlinked payloads are invalid.",
     "RecordDeposit is private only. private_v1 encodes DepositContextV1 with Borsh. Admin enrollment initializes register and anchor together. Subsequent calls check the anchor without rewriting it.",
     "Attestation model: the program records and approves off-chain money events; it holds no value and no token transfers occur.",
     "ConfirmDeposit is private only. private_v1 encodes ConfirmationV1 with Borsh. All three roles require private authorization. Merge the last two mentions only when the member is the registered identity.",

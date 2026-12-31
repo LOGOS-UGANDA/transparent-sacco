@@ -156,6 +156,8 @@ pub struct Member {
     pub savings_balance: u128,
     pub share_capital_balance: u128,
     pub loan_ids: Vec<AccountId>,
+    /// Public officer account verified at enrollment. Kept on this private shard.
+    pub officer: Option<AccountId>,
 }
 
 /// A recorded deposit: attests to off-chain money received for a member.
@@ -191,6 +193,8 @@ pub struct Loan {
     pub repaid_amount: u128,
     /// Multi-sig threshold pinned when the loan was applied.
     pub required_approvals: u8,
+    /// Snapshot of the verified member link. Never supplied by the voter.
+    pub officer: Option<AccountId>,
 }
 
 /// A SACCO expense: proposed, multi-sig approved, executed by recording the off-chain release.

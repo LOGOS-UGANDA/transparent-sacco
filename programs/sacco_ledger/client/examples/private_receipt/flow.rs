@@ -177,6 +177,7 @@ impl Flow<'_> {
         &mut self,
         ctx: &DepositContextV1,
         identity: PrivateAccount,
+        officer: Option<AccountId>,
         entry: Entry,
     ) -> Result<()> {
         use Role::{PrivateOwned as P, Public as S, PublicNoSign as U};
@@ -213,6 +214,7 @@ impl Flow<'_> {
                 member: member.clone(),
                 loan: loan.clone(),
                 applicant: identity.clone(),
+                officer,
                 amount: 200000,
                 purpose: "school fees".into(),
                 required_approvals: 2,

@@ -155,6 +155,7 @@ pub fn plan(input: &PlanInput, instruction: Instruction) -> Plan {
                 &Effect::Member(MemberEffect::Init {
                     sacco: sacco_id,
                     identity: ctx.identity,
+                    officer: ctx.officer,
                 }),
             );
             plan.effect(
@@ -377,6 +378,7 @@ pub fn plan(input: &PlanInput, instruction: Instruction) -> Plan {
                     sacco: sacco.account_id,
                     loan: loan_id,
                     signer: applicant,
+                    officer: ctx.officer,
                 }),
             );
             plan.effect(
@@ -385,6 +387,7 @@ pub fn plan(input: &PlanInput, instruction: Instruction) -> Plan {
                     sacco: sacco.account_id,
                     member: member_id,
                     applicant,
+                    officer: ctx.officer,
                     principal: ctx.amount,
                     purpose: ctx.purpose,
                     required_approvals,

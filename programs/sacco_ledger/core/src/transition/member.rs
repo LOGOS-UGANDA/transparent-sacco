@@ -8,11 +8,16 @@ use crate::{AccountId, Member, MAX_MEMBER_LOANS};
 #[must_use]
 pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
     match effect {
-        MemberEffect::Init { sacco, identity } => {
+        MemberEffect::Init {
+            sacco,
+            identity,
+            officer,
+        } => {
             assert!(pre.is_empty(), "Member account must be uninitialized");
             Some(encode(&Member {
                 sacco_id: sacco,
                 identity,
+                officer,
                 savings_balance: 0,
                 share_capital_balance: 0,
                 loan_ids: vec![],
@@ -25,8 +30,8 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
             deposit_type,
         } => {
             let mut member = decode_member(pre, sacco);
-            assert_ne!(
-                member.identity, recorder,
+            assert!(
+                member.identity != recorder && member.officer != Some(recorder),
                 "A member cannot record their own deposit"
             );
             match deposit_type {
@@ -54,8 +59,13 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
             sacco,
             loan,
             signer,
+            officer,
         } => {
             let mut member = decode_member(pre, sacco);
+            assert!(
+                member.officer == officer,
+                "Officer link differs from enrollment"
+            );
             assert_eq!(
                 member.identity, signer,
                 "Only the member can apply for their loan"

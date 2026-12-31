@@ -19,6 +19,8 @@ pub struct ApplicationV1 {
     /// Planned UTF-8 length of the later evidence identifier. Admission
     /// checks capacity only. Disbursement must check the actual record.
     pub evidence_bytes: u16,
+    /// Must match the private membership record, including absence.
+    pub officer: Option<crate::AccountId>,
 }
 
 /// The committee must review the current private loan before voting.
@@ -33,6 +35,10 @@ pub struct VoteV1 {
 pub type ApprovalV1 = VoteV1;
 
 impl Loan {
+    fn is_borrower(&self, account: crate::AccountId) -> bool {
+        account == self.applicant || account == self.member_id || self.officer == Some(account)
+    }
+
     #[must_use]
     pub fn rejection_digest(
         &self,
@@ -69,6 +75,7 @@ pub fn apply(effect: LoanEffect, pre: &[u8]) -> Option<Vec<u8>> {
             sacco,
             member,
             applicant,
+            officer,
             principal,
             purpose,
             required_approvals,
@@ -81,6 +88,7 @@ pub fn apply(effect: LoanEffect, pre: &[u8]) -> Option<Vec<u8>> {
                 sacco_id: sacco,
                 member_id: member,
                 applicant,
+                officer,
                 principal,
                 purpose,
                 status: LoanStatus::Applied,
@@ -116,7 +124,7 @@ pub fn apply(effect: LoanEffect, pre: &[u8]) -> Option<Vec<u8>> {
                 "Loan is not in Applied state"
             );
             assert!(
-                approver != loan.applicant && approver != loan.member_id,
+                !loan.is_borrower(approver),
                 "Applicant cannot approve their own loan"
             );
             assert!(
@@ -166,7 +174,7 @@ pub fn apply(effect: LoanEffect, pre: &[u8]) -> Option<Vec<u8>> {
                 "Loan is not in Applied state"
             );
             assert!(
-                approver != loan.applicant && approver != loan.member_id,
+                !loan.is_borrower(approver),
                 "Applicant cannot reject their own loan"
             );
             assert!(loan.rejectors.is_empty(), "Loan already has a rejection");
@@ -232,9 +240,7 @@ pub fn apply(effect: LoanEffect, pre: &[u8]) -> Option<Vec<u8>> {
                         .approvals
                         .iter()
                         .enumerate()
-                        .all(|(i, id)| *id != loan.applicant
-                            && *id != member
-                            && !loan.approvals[..i].contains(id)),
+                        .all(|(i, id)| !loan.is_borrower(*id) && !loan.approvals[..i].contains(id)),
                 "Invalid approval record"
             );
             loan.status = LoanStatus::Disbursed;
@@ -306,6 +312,7 @@ pub fn disbursed(principal: u128) -> Loan {
         sacco_id: AccountId::new([1; 32]),
         member_id: AccountId::new([6; 32]),
         applicant: AccountId::new([6; 32]),
+        officer: None,
         principal,
         purpose: "school fees".into(),
         status: LoanStatus::Disbursed,

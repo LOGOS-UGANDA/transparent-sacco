@@ -15,6 +15,8 @@ pub struct EnrollmentV1 {
     pub initialize: bool,
     /// Existing public IDs on first use, then the complete private history.
     pub previous: Vec<AccountId>,
+    /// Admin attests the member?s public officer ID, or no officer role.
+    pub officer: Option<AccountId>,
 }
 
 #[derive(Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

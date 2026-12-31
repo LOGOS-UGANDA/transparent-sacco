@@ -159,6 +159,7 @@ async fn run(root: &Path, grouped: bool) -> Result<()> {
         let enrollment = roster::EnrollmentV1 {
             member,
             roster: roster.clone(),
+            officer: None, // This fixture enrolls ordinary members only.
             identity,
             initialize: n == 0,
             previous: identities.clone(),
@@ -330,7 +331,7 @@ async fn run(root: &Path, grouped: bool) -> Result<()> {
                 admin,
                 officers: [a, b],
             }
-            .run(&ctx, applicant, entry.clone())
+            .run(&ctx, applicant, before.officer, entry.clone())
             .await?;
             return Ok(());
         }

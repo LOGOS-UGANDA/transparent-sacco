@@ -29,6 +29,14 @@ In the [signed workflow](../programs/sacco_ledger/client/examples/private_receip
 
 **If a receipt looks wrong**, do not confirm it or submit the payment again. Keep the original provider receipt and contact the treasurer privately. Escalate an unresolved difference to the Supervisory Committee. Never put a payment reference, telephone number or private screenshot into a public issue or expense description.
 
+## Officer accounts and private membership
+
+One person can have a private member identity and a separate public officer account. During enrollment the administrator must verify both against the officer register. The last field in the private enrollment payload is the public officer account, or an explicit declaration that the member holds no office. The fictional demo creates ordinary members. The ledger cannot discover an undisclosed account belonging to the same person.
+
+The private member record blocks that officer from recording their own deposit. A loan application must repeat the registered link exactly. The loan keeps a private copy for voting and disbursement checks. This does not publish the association in the SACCO totals. Use one verified officer account per person for this pilot. Stop affected operations if roles or keys change. Reconcile existing records and open loans before resuming. The pilot has no automatic relinking or legacy migration.
+
+The private Borsh layouts changed. Rebuild clients and the guest together and start with fresh fictional records. Do not interpret missing fields on old records as a declaration that the member has no officer role.
+
 ## 2. Who can see or change what?
 
 | Reader | Intended access | Boundary |
@@ -124,7 +132,7 @@ A **shard** is the part of an account used by a particular program. The wallet w
 
 ### Why record size matters
 
-Even when observers cannot read a record, a longer encrypted message can tell them something changed. Padding fills a short message to a standard size. A [Phase 4 measurement](https://github.com/LOGOS-UGANDA/transparent-sacco/blob/de2fafeb7b973d7dfd36e3e58dd8213a18c96002/docs/phase4/design-decisions.md) compared serialized member records under the pilot layout.
+Even when observers cannot read a record, a longer encrypted message can tell them something changed. Padding fills a short message to a standard size. A [Phase 4 measurement](https://github.com/LOGOS-UGANDA/transparent-sacco/blob/de2fafeb7b973d7dfd36e3e58dd8213a18c96002/docs/phase4/design-decisions.md) compared serialized member records under the earlier layout, before officer links.
 
 | Loan identifiers in one member record | Record bytes | Encrypted bytes after padding |
 | ---: | ---: | ---: |
@@ -133,7 +141,7 @@ Even when observers cannot read a record, a longer encrypted message can tell th
 | 9 | 388 | 541 |
 | 128 | 4,196 | 4,349 |
 
-These are size experiments, not a promise that the pilot accepts all four records. The [member transition](../programs/sacco_ledger/core/src/transition/member.rs) checks the [359-byte budget](../programs/sacco_ledger/core/src/transition/register.rs). With this layout, the ninth identifier exceeds the budget even though the general member structure allows more identifiers. A rejected application must not be retried publicly to bypass that limit. Longer purposes, references, votes and evidence identifiers also consume space. The grouped reporting pilot separately limits the combined historical payment entries to 128. A larger deployment needs a reviewed way to carry history forward.
+These are size experiments, not a promise that the pilot accepts all four records. The [member transition](../programs/sacco_ledger/core/src/transition/member.rs) checks the [359-byte budget](../programs/sacco_ledger/core/src/transition/register.rs). The new field adds one byte for ordinary members and 33 bytes for linked officers. Eight loan IDs now take 357 bytes for an ordinary member. Seven take 357 for an officer. An additional ID in either case exceeds the budget. A rejected application must not be retried publicly to bypass that limit. Longer purposes, references, votes and evidence identifiers also consume space. The grouped reporting pilot separately limits the combined historical payment entries to 128. A larger deployment needs a reviewed way to carry history forward.
 
 ## 6. How login and one-time access work
 
@@ -163,7 +171,7 @@ The following explains key responsibilities and proposed operating procedures. T
 
 **When a device is lost**, revoke the affected session and investigate possible copying. An approved remaining custodian may be able to issue a new invitation. If only a protected recovery copy survives, follow controlled restoration and reconcile before recording new activity. If every working secret and recovery copy is lost, encrypted history may be unrecoverable. Independent statements may help reconstruct facts without recovering the original encrypted data.
 
-See the [custody and recovery design](https://github.com/LOGOS-UGANDA/transparent-sacco/blob/de2fafeb7b973d7dfd36e3e58dd8213a18c96002/docs/phase4/gms-key-lifecycle.md) for the earlier design work. A member exit, succession or beneficiary decision still requires an approved SACCO process.
+See the [custody and recovery design](phase4/gms-key-lifecycle.md) for the earlier design work. A member exit, succession or beneficiary decision still requires an approved SACCO process.
 
 ## 8. What was tested and what the results mean
 

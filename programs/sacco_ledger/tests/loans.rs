@@ -319,10 +319,15 @@ fn loan_threshold_must_match_sacco_configuration() {
 }
 
 fn registered() -> Ledger {
+    registered_with(None)
+}
+
+fn registered_with(officer: Option<nssa_core::account::AccountId>) -> Ledger {
     let mut ledger = Ledger::new();
     support::verified_sacco(&mut ledger);
     let mut member = support::enrollment::enrollment(6, 16, vec![], true);
     member.identity = descriptor(16).id();
+    member.officer = officer;
     ledger.execute(
         &support::enrollment::accounts(&member),
         support::enrollment::call(&member),
@@ -425,8 +430,8 @@ fn invalid_or_occupied_loan_does_not_attach_to_member() {
 fn application_reserves_space_for_votes_and_evidence_in_bytes() {
     let mut ledger = registered();
     let mut ctx = request();
-    // 143 fixed + 102 purpose + 64 votes + 4 length + 46 CID = 359.
-    ctx.purpose = "\u{e9}".repeat(51);
+    // 144 fixed + 101 purpose + 64 votes + 4 length + 46 CID = 359.
+    ctx.purpose = format!("{}a", "\u{e9}".repeat(50));
     let mut oversized = ctx.clone();
     oversized.purpose.push('a');
     denied(&mut ledger, roles(&oversized), call(&oversized));
@@ -450,7 +455,7 @@ fn ninth_private_loan_fails_without_changing_member_or_creating_loan() {
         ctx.loan = descriptor(tag);
         ledger.execute(&roles(&ctx), call(&ctx));
     }
-    assert_eq!(ledger.raw(member_id()).len(), 356);
+    assert_eq!(ledger.raw(member_id()).len(), 357);
     let ctx = request();
     denied(&mut ledger, roles(&ctx), call(&ctx));
     assert!(ledger.raw(loan_id()).is_empty());
@@ -633,7 +638,8 @@ fn inactive_unverified_and_removed_committee_members_cannot_authorize_a_vote() {
 fn votes_cannot_expand_private_loan_past_its_budget() {
     let mut ledger = pending();
     let mut loan = ledger.loan(loan_id());
-    loan.purpose = "x".repeat(185);
+    // 328 bytes now, one 32-byte vote would exceed the 359-byte budget.
+    loan.purpose = "x".repeat(184);
     ledger.put(loan_id(), &loan);
     assert_eq!(ledger.raw(loan_id()).len(), 328);
     denied(
@@ -1138,4 +1144,58 @@ fn previous_disbursement_register_keeps_its_history_across_first_repayment() {
     let paid: DisbursementEntry = ledger.decode(descriptor(11).id()).expect("disbursement");
     assert!(book.matches_disbursements(&[paid]));
     assert!(book.matches_repayments(&[ledger.decode(ctx.accounts[2].id()).expect("first")]));
+}
+
+#[test]
+fn public_officer_cannot_hide_or_replace_their_link_or_vote_on_own_private_loan() {
+    let officer = aid(2);
+    let mut ledger = registered_with(Some(officer));
+    let mut ctx = request();
+    assert_ne!(ctx.applicant.id(), officer);
+    assert_ne!(ctx.member.id(), officer);
+    for forged in [None, Some(aid(3))] {
+        ctx.officer = forged;
+        denied(&mut ledger, roles(&ctx), call(&ctx));
+    }
+    ctx.officer = Some(officer);
+    ledger.execute(&roles(&ctx), call(&ctx));
+    let loan = ledger.loan(loan_id());
+    assert_eq!(loan.officer, Some(officer));
+    for vote in [
+        approval::review(&loan, officer),
+        approval::rejection(&loan, officer),
+    ] {
+        denied(&mut ledger, approval::roles(aid(1), officer), vote);
+    }
+    approve(&mut ledger, aid(1), aid(250));
+    assert_eq!(ledger.loan(loan_id()).approvals, vec![aid(250)]);
+}
+
+#[test]
+fn an_officer_link_is_part_of_the_private_loan_budget() {
+    let mut ledger = registered_with(Some(aid(2)));
+    let mut ctx = request();
+    ctx.officer = Some(aid(2));
+    ctx.purpose = "a".repeat(70);
+    denied(&mut ledger, roles(&ctx), call(&ctx));
+    ctx.purpose.pop();
+    ledger.execute(&roles(&ctx), call(&ctx));
+}
+
+#[test]
+fn missing_officer_declaration_is_not_an_unlinked_member() {
+    use sacco_ledger_core::codec::{decode, encode};
+    let ctx = support::enrollment::enrollment(6, 16, vec![], true);
+    let old = encode(&(
+        ctx.member,
+        ctx.roster,
+        ctx.identity,
+        ctx.initialize,
+        ctx.previous,
+    ));
+    assert!(decode::<sacco_ledger_core::transition::roster::EnrollmentV1>(&old).is_err());
+    let ledger = registered();
+    let mut record = ledger.raw(member_id());
+    assert_eq!(record.pop(), Some(0));
+    assert!(decode::<sacco_ledger_core::Member>(&record).is_err());
 }

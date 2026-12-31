@@ -400,3 +400,25 @@ fn reject_substituted_accounts_other_sacco_wrong_approval_and_legacy_receipts() 
     deny_confirmation(&mut ledger, confirm_roles(&ctx), confirm_call(&ctx));
     assert!(decode::<Instruction>(&[7]).is_err());
 }
+
+#[test]
+fn public_officer_cannot_record_a_deposit_for_their_private_member_account() {
+    let mut ledger = Ledger::new();
+    verified_sacco(&mut ledger);
+    let mut member = support::enrollment::enrollment(6, 16, vec![], true);
+    member.identity = descriptor(16).id();
+    member.officer = Some(aid(250));
+    assert_ne!(member.identity, aid(250));
+    assert_ne!(member.member.id(), aid(250));
+    ledger.execute(
+        &support::enrollment::accounts(&member),
+        support::enrollment::call(&member),
+    );
+    let ctx = enroll(&mut ledger);
+    let mut accounts = roles(&ctx);
+    accounts[3] = meta(aid(250));
+    reject(&mut ledger, accounts, distinct(&ctx));
+    assert_eq!(ledger.member(member.member.id()).savings_balance, 100_000);
+    ledger.execute(&roles(&ctx), distinct(&ctx));
+    assert_eq!(ledger.member(member.member.id()).savings_balance, 200_000);
+}

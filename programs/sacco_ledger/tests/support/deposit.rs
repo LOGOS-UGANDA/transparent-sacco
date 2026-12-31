@@ -78,6 +78,7 @@ pub fn fixture() -> (RootCall, Vec<PrivateWitness>) {
         savings_balance: 0,
         share_capital_balance: 0,
         loan_ids: vec![],
+        officer: None,
     };
     let witnesses = ctx
         .accounts

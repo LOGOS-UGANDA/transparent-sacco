@@ -17,6 +17,7 @@ pub fn enrollment(
         member: descriptor(tag),
         roster: descriptor(12),
         identity: aid(identity),
+        officer: None,
         previous,
         initialize,
     }

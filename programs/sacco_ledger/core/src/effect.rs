@@ -134,6 +134,7 @@ pub enum MemberEffect {
     Init {
         sacco: AccountId,
         identity: AccountId,
+        officer: Option<AccountId>,
     },
     RecordDeposit {
         sacco: AccountId,
@@ -145,6 +146,7 @@ pub enum MemberEffect {
         sacco: AccountId,
         loan: AccountId,
         signer: AccountId,
+        officer: Option<AccountId>,
     },
     CheckLoan {
         sacco: AccountId,
@@ -179,6 +181,7 @@ pub enum LoanEffect {
         sacco: AccountId,
         member: AccountId,
         applicant: AccountId,
+        officer: Option<AccountId>,
         principal: u128,
         purpose: String,
         required_approvals: u8,

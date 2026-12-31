@@ -14,6 +14,7 @@ pub fn request() -> ApplicationV1 {
         member: descriptor(6),
         loan: descriptor(10),
         applicant: descriptor(16),
+        officer: None,
         amount: 200_000,
         purpose: "school fees".into(),
         required_approvals: 2,

@@ -233,6 +233,7 @@ fn committee_vote_requires_private_loan_and_public_signer() {
         sacco_id: aid(1),
         member_id: ctx.member.id(),
         applicant: ctx.applicant.id(),
+        officer: None,
         principal: ctx.amount,
         purpose: ctx.purpose,
         status: LoanStatus::Applied,
