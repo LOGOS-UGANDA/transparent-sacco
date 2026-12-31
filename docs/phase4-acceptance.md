@@ -12,6 +12,12 @@ No real money moves.
 | Public SACCO, loan and expense totals | The Committee screen published a savings group once. The compiled ledger test [main_ledger_grouped_settlement](../programs/sacco_ledger/client/tests/savings_approvals/capital.rs#L604-L619) checked all four categories and preserved the expense total. | Passed for savings on the local network and for all four categories in the ledger test. |
 | One-page explanation | [Member guide](privacy-for-members.md) | Included. |
 
+## Outstanding acceptance evidence
+
+The table records the earlier local pilot run. Review [the single-wallet proposal](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/6#issuecomment-8254423495) before treating this as an agreed milestone. The [Option C guide](phase4/gms-key-lifecycle.md) describes planned handover and recovery. Shared custodian accounts, an independent supervisor viewing key and live packaged wallet support remain open.
+
+**Android proving time remains unmeasured.** On a physical Android phone, use an on-device production prover with development mode and remote proving disabled. Use only a fictional private deposit. Record the phone model, Android version, app revision, guest image and prover version. Time the actual local proving call with a monotonic clock, excluding setup, network submission and receipt verification. Verify the resulting proof separately. Report the first run and three repeat timings, any failures and whether the device throttled. If the phone only submits to a desktop prover, record that limitation and leave the measurement open.
+
 ## Local Qt pilot
 
 ### Test coverage

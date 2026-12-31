@@ -31,6 +31,11 @@ ScrollView {
         width: root.availableWidth
         spacing: 10
         WalletRequest { bridge: root.bridge; memberRead: true; Layout.fillWidth: true }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("This pilot trusts one wallet operator. Use fictional records only. Under planned group custody, any custodian can read balances and two together can do anything the SACCO can do in the ledger.")
+        }
         RowLayout {
             Label { text: "Public SACCO totals (UGX)"; font.bold: true; Layout.fillWidth: true }
             Button { text: "Refresh totals"; objectName: "refresh"; onClicked: root.refresh() }

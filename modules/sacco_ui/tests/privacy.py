@@ -80,6 +80,8 @@ def request(method, reply, expected):
     print(method, expected)
 
 
+assert "any custodian can read balances" in screen()
+assert "two together can do anything the SACCO can do" in screen()
 assert "9007199254740993" in screen() and sorted(core.calls) == ["getSacco", "getStatus"], (core.calls, screen())
 print("Member opens with public totals only")
 request("readMemberRecord", {"kind":"balances","savings":"123456","shares":"0"}, "Savings UGX 123456")
