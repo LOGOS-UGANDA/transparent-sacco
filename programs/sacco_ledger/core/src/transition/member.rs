@@ -8,11 +8,16 @@ use crate::{AccountId, Member, MAX_MEMBER_LOANS};
 #[must_use]
 pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
     match effect {
-        MemberEffect::Init { sacco, identity } => {
+        MemberEffect::Init {
+            sacco,
+            identity,
+            officer,
+        } => {
             assert!(pre.is_empty(), "Member account must be uninitialized");
             Some(encode(&Member {
                 sacco_id: sacco,
                 identity,
+                officer,
                 savings_balance: 0,
                 share_capital_balance: 0,
                 loan_ids: vec![],
@@ -25,8 +30,8 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
             deposit_type,
         } => {
             let mut member = decode_member(pre, sacco);
-            assert_ne!(
-                member.identity, recorder,
+            assert!(
+                member.identity != recorder && member.officer != Some(recorder),
                 "A member cannot record their own deposit"
             );
             match deposit_type {
@@ -43,14 +48,24 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
                         .expect("share capital balance overflow");
                 }
             }
-            Some(encode(&member))
+            let bytes = encode(&member);
+            assert!(
+                bytes.len() <= super::register::MAX_BYTES,
+                "Member exceeds private shard budget"
+            );
+            Some(bytes)
         }
         MemberEffect::AttachLoan {
             sacco,
             loan,
             signer,
+            officer,
         } => {
             let mut member = decode_member(pre, sacco);
+            assert!(
+                member.officer == officer,
+                "Officer link differs from enrollment"
+            );
             assert_eq!(
                 member.identity, signer,
                 "Only the member can apply for their loan"
@@ -64,10 +79,23 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
                 "Member loan limit reached"
             );
             member.loan_ids.push(loan);
-            Some(encode(&member))
+            let bytes = encode(&member);
+            assert!(
+                bytes.len() <= super::register::MAX_BYTES,
+                "Member exceeds private shard budget"
+            );
+            Some(bytes)
         }
-        MemberEffect::AuthorizeIdentity { signer } => {
-            let member: Member = decode(pre).expect("Member shard must hold valid Member data");
+        MemberEffect::CheckLoan { sacco, loan } => {
+            let member = decode_member(pre, sacco);
+            assert!(
+                member.loan_ids.contains(&loan),
+                "Loan not attached to this member"
+            );
+            None
+        }
+        MemberEffect::AuthorizeIdentity { sacco, signer } => {
+            let member = decode_member(pre, sacco);
             assert_eq!(
                 member.identity, signer,
                 "Only the member can confirm their deposit"
@@ -81,8 +109,8 @@ pub fn apply(effect: MemberEffect, pre: &[u8]) -> Option<Vec<u8>> {
 #[must_use]
 pub fn decode_member(pre: &[u8], sacco: AccountId) -> Member {
     let member: Member = decode(pre).expect("Member shard must hold valid Member data");
-    assert_eq!(
-        member.sacco_id, sacco,
+    assert!(
+        member.sacco_id == sacco,
         "Member belongs to a different SACCO"
     );
     member

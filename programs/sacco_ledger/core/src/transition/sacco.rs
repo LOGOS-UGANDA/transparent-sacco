@@ -3,13 +3,29 @@
 use crate::codec::{decode, encode};
 use crate::effect::SaccoEffect;
 use crate::{
-    is_approver, is_valid_period_label, DepositType, Sacco, MAX_APPROVERS, MAX_PERIOD_SUMMARIES,
+    is_approver, is_valid_period_label, Sacco, MAX_APPROVERS, MAX_PERIOD_SUMMARIES,
     MAX_SACCO_MEMBERS, MAX_SUPERVISORS,
 };
+
+// Local pilot only. The prefix cannot be the length of a valid SACCO name
+// in a shard. It survives every ordinary write, including role changes.
+pub(crate) const GROUPED: &[u8] = b"\xff\xff\xff\xffSG01";
 
 /// Applies a SACCO effect to the SACCO shard.
 #[must_use]
 pub fn apply(effect: SaccoEffect, pre: &[u8]) -> Option<Vec<u8>> {
+    if let Some(inner) = pre.strip_prefix(GROUPED) {
+        assert!(!inner.is_empty(), "Missing grouped SACCO");
+        assert!(
+            !matches!(effect, SaccoEffect::HoldTotals { .. }),
+            "Grouped reporting requires a coverage check"
+        );
+        return apply_plain(effect, inner).map(|next| [GROUPED, next.as_slice()].concat());
+    }
+    apply_plain(effect, pre)
+}
+
+fn apply_plain(effect: SaccoEffect, pre: &[u8]) -> Option<Vec<u8>> {
     match effect {
         SaccoEffect::Register {
             name,
@@ -94,50 +110,45 @@ pub fn apply(effect: SaccoEffect, pre: &[u8]) -> Option<Vec<u8>> {
             sacco.supervisory_committee.push(supervisor);
             Some(encode(&sacco))
         }
-        SaccoEffect::AddMember { admin, identity } => {
-            let mut sacco = decode_sacco(pre);
+        SaccoEffect::AddMember { admin, legacy } => {
+            let sacco = decode_sacco(pre);
             assert_eq!(sacco.admin, admin, "Only the SACCO admin can add members");
-            assert!(
-                sacco.member_ids.len() < MAX_SACCO_MEMBERS,
-                "Member limit reached"
-            );
-            assert!(
-                !sacco.member_ids.contains(&identity),
-                "Member identity already registered"
-            );
-            sacco.member_ids.push(identity);
-            Some(encode(&sacco))
+            assert!(sacco.is_active, "Sacco must be active");
+            if let Some(seed) = legacy {
+                assert!(
+                    sacco.member_ids.len() < MAX_SACCO_MEMBERS,
+                    "Member limit reached"
+                );
+                assert!(
+                    seed == super::roster::history(&sacco.member_ids),
+                    "Incomplete legacy membership list"
+                );
+            }
+            None
         }
-        SaccoEffect::RecordDeposit {
-            recorder,
-            amount,
-            deposit_type,
-        } => {
-            let mut sacco = decode_sacco(pre);
+        SaccoEffect::DisburseLoan {
+            approver: recorder,
+            enroll,
+        }
+        | SaccoEffect::RecordDeposit { recorder, enroll } => {
+            let sacco = decode_sacco(pre);
             assert!(sacco.is_verified, "Sacco is not verified");
+            assert!(sacco.is_active, "Sacco must be active");
             assert!(
                 is_approver(&sacco, &recorder),
-                "Only SACCO approvers can record deposits"
+                "Only SACCO approvers can record deposits or loan disbursements"
             );
-            assert!(amount > 0, "Deposit amount must be greater than 0");
-            match deposit_type {
-                DepositType::Savings => {
-                    sacco.total_deposits_savings = sacco
-                        .total_deposits_savings
-                        .checked_add(amount)
-                        .expect("savings total overflow");
-                }
-                DepositType::ShareCapital => {
-                    sacco.total_deposits_share_capital = sacco
-                        .total_deposits_share_capital
-                        .checked_add(amount)
-                        .expect("share capital total overflow");
-                }
+            if enroll {
+                assert_eq!(
+                    sacco.admin, recorder,
+                    "Only the SACCO admin can enroll the register"
+                );
             }
-            Some(encode(&sacco))
+            None
         }
         SaccoEffect::AuthorizeProposal { required_approvals } => {
             let sacco = decode_sacco(pre);
+            assert!(sacco.is_active, "Sacco must be active");
             assert!(sacco.is_verified, "Sacco is not verified");
             assert_eq!(
                 required_approvals, sacco.required_approvals,
@@ -145,34 +156,18 @@ pub fn apply(effect: SaccoEffect, pre: &[u8]) -> Option<Vec<u8>> {
             );
             None
         }
+        SaccoEffect::RecordRepayment { approver } | SaccoEffect::AuthorizeLoanVote { approver } => {
+            let sacco = decode_sacco(pre);
+            assert!(sacco.is_active, "Sacco must be active");
+            assert!(sacco.is_verified, "Sacco is not verified");
+            assert!(is_approver(&sacco, &approver), "Not a SACCO approver");
+            None
+        }
         SaccoEffect::AuthorizeApprover { approver } => {
             let sacco = decode_sacco(pre);
             assert!(sacco.is_verified, "Sacco is not verified");
             assert!(is_approver(&sacco, &approver), "Not a SACCO approver");
             None
-        }
-        SaccoEffect::DisburseLoan {
-            approver,
-            principal,
-        } => {
-            let mut sacco = decode_sacco(pre);
-            assert!(sacco.is_verified, "Sacco is not verified");
-            assert!(is_approver(&sacco, &approver), "Not a SACCO approver");
-            sacco.total_loans_disbursed = sacco
-                .total_loans_disbursed
-                .checked_add(principal)
-                .expect("loans disbursed overflow");
-            Some(encode(&sacco))
-        }
-        SaccoEffect::RecordRepayment { approver, amount } => {
-            let mut sacco = decode_sacco(pre);
-            assert!(sacco.is_verified, "Sacco is not verified");
-            assert!(is_approver(&sacco, &approver), "Not a SACCO approver");
-            sacco.total_loans_repaid = sacco
-                .total_loans_repaid
-                .checked_add(amount)
-                .expect("loans repaid overflow");
-            Some(encode(&sacco))
         }
         SaccoEffect::ProposeExpense {
             proposer,

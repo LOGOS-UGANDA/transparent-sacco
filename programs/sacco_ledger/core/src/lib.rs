@@ -107,6 +107,7 @@ pub struct Sacco {
     pub approvers: Vec<AccountId>,
     /// Supervisory Committee: oversight role, separate from approvers.
     pub supervisory_committee: Vec<AccountId>,
+    /// Legacy public memberships, frozen at the private rollout.
     pub member_ids: Vec<AccountId>,
 }
 
@@ -155,6 +156,8 @@ pub struct Member {
     pub savings_balance: u128,
     pub share_capital_balance: u128,
     pub loan_ids: Vec<AccountId>,
+    /// Public officer account verified at enrollment. Kept on this private shard.
+    pub officer: Option<AccountId>,
 }
 
 /// A recorded deposit: attests to off-chain money received for a member.
@@ -190,6 +193,8 @@ pub struct Loan {
     pub repaid_amount: u128,
     /// Multi-sig threshold pinned when the loan was applied.
     pub required_approvals: u8,
+    /// Snapshot of the verified member link. Never supplied by the voter.
+    pub officer: Option<AccountId>,
 }
 
 /// A SACCO expense: proposed, multi-sig approved, executed by recording the off-chain release.
@@ -317,92 +322,48 @@ pub enum Instruction {
     /// - Admin account (signer)
     AddSupervisor { supervisor: AccountId },
 
-    /// Register a member identity on the SACCO.
-    ///
-    /// Accounts:
-    /// - Sacco account (mut)
-    /// - Member account (uninitialized, authorized)
-    /// - Admin account (signer)
-    AddMember { identity: AccountId },
+    /// Private membership. The payload is a Borsh-encoded roster::EnrollmentV1.
+    /// Legacy registrations cannot initialize a member using the public path.
+    AddMember { private_v1: Vec<u8> },
 
-    /// Record an off-chain deposit for a member (treasurer attests, member confirms).
-    ///
-    /// Accounts:
-    /// - Sacco account (mut)
-    /// - Member account (mut)
-    /// - Deposit account (uninitialized, authorized)
-    /// - Approver account (signer)
+    /// Private deposit. Accounts are SACCO, member, receipt, recorder, register
+    /// and the public binding PDA. The first credit requires admin enrollment.
+    /// Missing trailing context rejects the legacy public encoding.
     RecordDeposit {
         member: AccountId,
         amount: u128,
         deposit_type: DepositType,
         reference: String,
+        /// Borsh-encoded transition::register::DepositContextV1.
+        private_v1: Vec<u8>,
     },
 
-    /// Member confirmation of a recorded deposit.
-    ///
-    /// Accounts:
-    /// - Sacco account
-    /// - Deposit account (mut)
-    /// - Member account (read-only)
-    /// - Member identity account (signer)
-    ConfirmDeposit,
+    /// Confirm a private receipt. Borsh-encoded transition::deposit::ConfirmationV1.
+    /// Accounts: receipt, member, and (if distinct) registered identity.
+    ConfirmDeposit { private_v1: Vec<u8> },
 
-    /// Member applies for a loan.
-    ///
-    /// Accounts:
-    /// - Sacco account (mut)
-    /// - Member account (mut)
-    /// - Loan account (uninitialized, authorized)
-    /// - Member identity account (signer)
-    ApplyLoan {
-        amount: u128,
-        purpose: String,
-        /// The threshold the SACCO had when the loan was applied.
-        required_approvals: u8,
-    },
+    /// Private loan request. Borsh-encoded transition::loan::ApplicationV1.
+    /// Public SACCO, private member, new private loan and private identity.
+    /// Omit the last mention only when member and identity are the same.
+    ApplyLoan { private_v1: Vec<u8> },
 
-    /// Committee multi-sig approval of a loan.
-    ///
-    /// Accounts:
-    /// - Sacco account
-    /// - Loan account (mut)
-    /// - Approver account (signer)
-    ApproveLoan,
+    /// Private vote. Borsh-encoded transition::loan::ApprovalV1.
+    /// Public SACCO, authorized private loan, public committee signer.
+    ApproveLoan { private_v1: Vec<u8> },
 
-    /// Committee rejection of a loan.
-    ///
-    /// Accounts:
-    /// - Sacco account
-    /// - Loan account (mut)
-    /// - Approver account (signer)
-    RejectLoan,
+    /// Private rejection. Borsh-encoded transition::loan::VoteV1 with a rejection digest.
+    /// Public SACCO, authorized private loan, public committee signer.
+    RejectLoan { private_v1: Vec<u8> },
 
-    /// Record loan disbursement (off-chain transfer) with storage evidence.
-    ///
-    /// Accounts:
-    /// - Sacco account (mut)
-    /// - Member account (mut)
-    /// - Loan account (mut)
-    /// - Approver account (signer)
-    DisburseLoan {
-        evidence_cid: String,
-        /// The loan principal, re-asserted so the owning shard can validate it.
-        principal: u128,
-    },
+    /// Private off-chain disbursement. Borsh-encoded register::DisbursementV1.
+    /// SACCO, private member and loan, approver, new private receipt,
+    /// private register and its public binding.
+    DisburseLoan { private_v1: Vec<u8> },
 
-    /// Record a loan repayment (off-chain transfer) against a disbursed loan.
-    ///
-    /// Accounts:
-    /// - Sacco account (mut)
-    /// - Member account (mut)
-    /// - Loan account (mut)
-    /// - Approver account (signer)
-    RecordRepayment {
-        loan: AccountId,
-        amount: u128,
-        reference: String,
-    },
+    /// Private repayment. Borsh-encoded register::RepaymentV1.
+    /// SACCO, private member and loan, approver, new private receipt,
+    /// existing private register and its public binding.
+    RecordRepayment { private_v1: Vec<u8> },
 
     /// Propose an expense against SACCO funds (treasurer).
     ///
@@ -464,6 +425,9 @@ pub enum Instruction {
     /// - Sacco account (mut)
     /// - Admin account (signer)
     SetRequiredApprovals { required_approvals: u8 },
+    /// Private-only Borsh grouped::Request. Freeze first, then settle.
+    #[serde(skip_deserializing)]
+    PublishGroupedTotals { private_v1: Vec<u8> },
 }
 
 /// Seed for the singleton config PDA.

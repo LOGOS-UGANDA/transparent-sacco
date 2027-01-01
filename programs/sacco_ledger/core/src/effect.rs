@@ -14,6 +14,45 @@ pub enum Effect {
     Loan(LoanEffect),
     Expense(ExpenseEffect),
     Summary(SummaryEffect),
+    DepositAnchor {
+        binding: [u8; 32],
+        enroll: bool,
+    },
+    PrivateReceipt(Box<crate::transition::register::Entry>),
+    DepositRegister {
+        entry: Box<crate::transition::register::Entry>,
+        history: Vec<crate::transition::register::Entry>,
+        repayments: Vec<crate::transition::register::RepaymentEntry>,
+        enroll: bool,
+    },
+    RosterAnchor {
+        binding: [u8; 32],
+        initialize: bool,
+    },
+    Roster {
+        sacco: AccountId,
+        identity: AccountId,
+        previous: Vec<AccountId>,
+        initialize: bool,
+    },
+    DisbursementReceipt(Box<crate::transition::register::DisbursementEntry>),
+    DisbursementRegister {
+        entry: Box<crate::transition::register::DisbursementEntry>,
+        history: Vec<crate::transition::register::DisbursementEntry>,
+        enroll: bool,
+    },
+    RepaymentReceipt(Box<crate::transition::register::RepaymentEntry>),
+    RepaymentRegister {
+        entry: Box<crate::transition::register::RepaymentEntry>,
+        history: Vec<crate::transition::register::RepaymentEntry>,
+        deposits: Vec<crate::transition::register::Entry>,
+    },
+    ReportingPosition(Box<crate::transition::register::savings::grouped::ledger::Advance>),
+    GroupedTotals {
+        opening: [u8; 32],
+        increases: [Option<u128>; 4],
+    },
+    GroupedReport(Vec<u8>),
 }
 
 /// Effects on the singleton config shard.
@@ -46,12 +85,11 @@ pub enum SaccoEffect {
     },
     AddMember {
         admin: AccountId,
-        identity: AccountId,
+        legacy: Option<[u8; 32]>,
     },
     RecordDeposit {
         recorder: AccountId,
-        amount: u128,
-        deposit_type: DepositType,
+        enroll: bool,
     },
     AuthorizeProposal {
         required_approvals: u8,
@@ -61,11 +99,10 @@ pub enum SaccoEffect {
     },
     DisburseLoan {
         approver: AccountId,
-        principal: u128,
+        enroll: bool,
     },
     RecordRepayment {
         approver: AccountId,
-        amount: u128,
     },
     ProposeExpense {
         proposer: AccountId,
@@ -85,6 +122,10 @@ pub enum SaccoEffect {
         admin: AccountId,
         required_approvals: u8,
     },
+    /// Same public check for either direction of a private loan vote.
+    AuthorizeLoanVote {
+        approver: AccountId,
+    },
 }
 
 /// Effects on a member shard.
@@ -93,6 +134,7 @@ pub enum MemberEffect {
     Init {
         sacco: AccountId,
         identity: AccountId,
+        officer: Option<AccountId>,
     },
     RecordDeposit {
         sacco: AccountId,
@@ -104,8 +146,14 @@ pub enum MemberEffect {
         sacco: AccountId,
         loan: AccountId,
         signer: AccountId,
+        officer: Option<AccountId>,
+    },
+    CheckLoan {
+        sacco: AccountId,
+        loan: AccountId,
     },
     AuthorizeIdentity {
+        sacco: AccountId,
         signer: AccountId,
     },
 }
@@ -114,7 +162,12 @@ pub enum MemberEffect {
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum DepositEffect {
     Init(Deposit),
-    Confirm { member: AccountId },
+    Confirm {
+        receipt: AccountId,
+        member: AccountId,
+        sacco: AccountId,
+        expected: [u8; 32],
+    },
 }
 
 /// Effects on a loan shard.
@@ -128,17 +181,23 @@ pub enum LoanEffect {
         sacco: AccountId,
         member: AccountId,
         applicant: AccountId,
+        officer: Option<AccountId>,
         principal: u128,
         purpose: String,
         required_approvals: u8,
+        evidence_bytes: u16,
     },
     Approve {
         sacco: AccountId,
         approver: AccountId,
+        loan_id: AccountId,
+        expected: [u8; 32],
     },
     Reject {
         sacco: AccountId,
         approver: AccountId,
+        loan_id: AccountId,
+        expected: [u8; 32],
     },
     Disburse {
         sacco: AccountId,

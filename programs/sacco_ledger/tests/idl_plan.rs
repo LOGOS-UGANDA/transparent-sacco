@@ -1,12 +1,13 @@
 //! IDL signer declarations must match the plan's authorization checks.
 
+mod support;
 use nssa_core::account::AccountId;
 use nssa_core::program::{AccountMeta, PlanInput};
 use sacco_ledger_core::effect::{
     ConfigEffect, DepositEffect, Effect, ExpenseEffect, LoanEffect, MemberEffect, SaccoEffect,
     SummaryEffect,
 };
-use sacco_ledger_core::{compute_config_pda, DepositType, Instruction, Totals};
+use sacco_ledger_core::{compute_config_pda, Instruction, Totals};
 use sacco_ledger_idl::INSTRUCTIONS;
 use sacco_ledger_program::plan;
 
@@ -18,7 +19,7 @@ fn initialize_config_pda_is_not_a_signer() {
 }
 
 #[test]
-fn confirm_deposit_marks_only_the_member_identity_as_signer() {
+fn confirmation_requires_all_private_authorizations() {
     let instruction = INSTRUCTIONS
         .iter()
         .find(|instruction| instruction.name == "confirm_deposit")
@@ -28,10 +29,10 @@ fn confirm_deposit_marks_only_the_member_identity_as_signer() {
     assert_eq!(accounts.len(), 3);
     assert_eq!(accounts[0].name, "deposit");
     assert!(accounts[0].writable);
-    assert!(!accounts[0].signer);
+    assert!(accounts[0].signer);
     assert_eq!(accounts[1].name, "member_account");
     assert!(!accounts[1].writable);
-    assert!(!accounts[1].signer);
+    assert!(accounts[1].signer);
     assert_eq!(accounts[2].name, "member_signer");
     assert!(!accounts[2].writable);
     assert!(accounts[2].signer);
@@ -49,30 +50,14 @@ fn samples() -> Vec<Instruction> {
         Instruction::VerifySacco,
         Instruction::AddApprover { approver: id },
         Instruction::AddSupervisor { supervisor: id },
-        Instruction::AddMember { identity: id },
-        Instruction::RecordDeposit {
-            member: id,
-            amount: 1,
-            deposit_type: DepositType::Savings,
-            reference: "r".into(),
-        },
-        Instruction::ConfirmDeposit,
-        Instruction::ApplyLoan {
-            amount: 1,
-            purpose: "p".into(),
-            required_approvals: 1,
-        },
-        Instruction::ApproveLoan,
-        Instruction::RejectLoan,
-        Instruction::DisburseLoan {
-            evidence_cid: "c".into(),
-            principal: 1,
-        },
-        Instruction::RecordRepayment {
-            loan: id,
-            amount: 1,
-            reference: "r".into(),
-        },
+        support::enrollment::call(&support::enrollment::enrollment(6, 16, vec![], true)),
+        support::instruction(&support::context(7)),
+        support::confirm_call(&support::confirmation([1; 32])),
+        support::application::call(&support::application::request()),
+        support::approval::call([1; 32]),
+        support::approval::reject_call([1; 32]),
+        support::disbursement::call(&support::disbursement::request()),
+        support::repayment::call(&support::repayment::request(13, 50_000)),
         Instruction::ProposeExpense {
             amount: 1,
             purpose: "p".into(),
@@ -92,6 +77,7 @@ fn samples() -> Vec<Instruction> {
         Instruction::SetRequiredApprovals {
             required_approvals: 2,
         },
+        support::reporting::call(&support::reporting::all_reports()),
     ]
 }
 
@@ -100,18 +86,38 @@ fn idl_account_flags_match_planned_effects_and_signer_authorization() {
     let samples = samples();
     assert_eq!(samples.len(), INSTRUCTIONS.len());
 
+    let reporting = support::reporting::roles(&support::reporting::all_reports());
     for (index, (instruction, spec)) in samples.iter().zip(INSTRUCTIONS).enumerate() {
         let accounts: Vec<_> = spec
             .accounts
             .iter()
             .enumerate()
             .map(|(slot, account)| {
-                let account_id = if spec.name == "initialize" && account.name == "config" {
+                let account_id = if spec.name == "publish_grouped_totals" {
+                    reporting[slot].account_id
+                } else if spec.name == "initialize" && account.name == "config" {
                     compute_config_pda(PROGRAM)
-                } else if spec.name == "record_deposit" && account.name == "member_account"
-                    || spec.name == "record_repayment" && account.name == "loan_account"
-                {
-                    AccountId::new([7; 32])
+                } else if spec.name == "add_member" {
+                    support::enrollment::accounts(&support::enrollment::enrollment(
+                        6,
+                        16,
+                        vec![],
+                        true,
+                    ))[slot]
+                        .account_id
+                } else if matches!(spec.name, "approve_loan" | "reject_loan") {
+                    support::approval::roles(support::aid(1), support::aid(2))[slot].account_id
+                } else if spec.name == "disburse_loan" {
+                    support::disbursement::roles(&support::disbursement::request())[slot].account_id
+                } else if spec.name == "apply_loan" {
+                    support::application::roles(&support::application::request())[slot].account_id
+                } else if spec.name == "confirm_deposit" {
+                    support::confirm_roles(&support::confirmation([1; 32]))[slot].account_id
+                } else if spec.name == "record_deposit" {
+                    support::roles(&support::context(7))[slot].account_id
+                } else if spec.name == "record_repayment" {
+                    support::repayment::roles(&support::repayment::request(13, 50_000))[slot]
+                        .account_id
                 } else {
                     AccountId::new([(index * 16 + slot + 1) as u8; 32])
                 };
@@ -171,23 +177,52 @@ fn idl_account_flags_match_planned_effects_and_signer_authorization() {
 
 fn effect_writes_shard(effect: &Effect) -> bool {
     match effect {
+        Effect::ReportingPosition(_) | Effect::GroupedReport(_) | Effect::GroupedTotals { .. } => {
+            true
+        }
         Effect::Config(ConfigEffect::Init { .. }) => true,
         Effect::Sacco(effect) => !matches!(
             effect,
-            SaccoEffect::AuthorizeProposal { .. }
+            SaccoEffect::RecordRepayment { .. }
+                | SaccoEffect::DisburseLoan { .. }
+                | SaccoEffect::AddMember { .. }
+                | SaccoEffect::RecordDeposit { .. }
+                | SaccoEffect::AuthorizeProposal { .. }
                 | SaccoEffect::AuthorizeApprover { .. }
+                | SaccoEffect::AuthorizeLoanVote { .. }
                 | SaccoEffect::ProposeExpense { .. }
         ),
-        Effect::Member(effect) => !matches!(effect, MemberEffect::AuthorizeIdentity { .. }),
-        Effect::Deposit(_) | Effect::Loan(_) | Effect::Expense(_) | Effect::Summary(_) => true,
+        Effect::Member(effect) => !matches!(
+            effect,
+            MemberEffect::CheckLoan { .. } | MemberEffect::AuthorizeIdentity { .. }
+        ),
+        Effect::DepositAnchor { enroll: false, .. } => false,
+        Effect::Roster { .. }
+        | Effect::RosterAnchor { .. }
+        | Effect::RepaymentRegister { .. }
+        | Effect::DisbursementRegister { .. }
+        | Effect::DepositRegister { .. }
+        | Effect::DepositAnchor { .. }
+        | Effect::RepaymentReceipt(_)
+        | Effect::DisbursementReceipt(_)
+        | Effect::PrivateReceipt(_)
+        | Effect::Deposit(_)
+        | Effect::Loan(_)
+        | Effect::Expense(_)
+        | Effect::Summary(_) => true,
     }
 }
 
 fn effect_initializes_shard(effect: &Effect) -> bool {
     match effect {
+        Effect::GroupedReport(_) => true,
+        Effect::ReportingPosition(_) | Effect::GroupedTotals { .. } => false,
         Effect::Config(ConfigEffect::Init { .. })
         | Effect::Sacco(SaccoEffect::Register { .. })
         | Effect::Member(MemberEffect::Init { .. })
+        | Effect::RepaymentReceipt(_)
+        | Effect::DisbursementReceipt(_)
+        | Effect::PrivateReceipt(_)
         | Effect::Deposit(DepositEffect::Init(_))
         | Effect::Loan(LoanEffect::Init { .. })
         | Effect::Expense(ExpenseEffect::Init { .. })
@@ -200,6 +235,7 @@ fn effect_initializes_shard(effect: &Effect) -> bool {
             | SaccoEffect::RecordDeposit { .. }
             | SaccoEffect::AuthorizeProposal { .. }
             | SaccoEffect::AuthorizeApprover { .. }
+            | SaccoEffect::AuthorizeLoanVote { .. }
             | SaccoEffect::DisburseLoan { .. }
             | SaccoEffect::RecordRepayment { .. }
             | SaccoEffect::ProposeExpense { .. }
@@ -209,9 +245,16 @@ fn effect_initializes_shard(effect: &Effect) -> bool {
         )
         | Effect::Member(
             MemberEffect::RecordDeposit { .. }
+            | MemberEffect::CheckLoan { .. }
             | MemberEffect::AttachLoan { .. }
             | MemberEffect::AuthorizeIdentity { .. },
         )
+        | Effect::Roster { .. }
+        | Effect::RosterAnchor { .. }
+        | Effect::RepaymentRegister { .. }
+        | Effect::DisbursementRegister { .. }
+        | Effect::DepositRegister { .. }
+        | Effect::DepositAnchor { .. }
         | Effect::Deposit(DepositEffect::Confirm { .. })
         | Effect::Loan(_)
         | Effect::Expense(_) => false,

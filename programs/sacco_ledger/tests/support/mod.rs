@@ -16,22 +16,16 @@ use sacco_ledger_core::{
 };
 use sacco_ledger_program::{apply, plan};
 
-/// The program's own account id in every test.
-pub const PROGRAM: AccountId = AccountId::new([0xAA; 32]);
+pub mod application;
+pub mod approval;
+mod deposit;
+pub mod disbursement;
+pub mod enrollment;
+pub mod repayment;
+pub mod reporting;
+pub use deposit::*;
 /// A different program, used to prove shard ownership is enforced.
 pub const OTHER_PROGRAM: AccountId = AccountId::new([0xBB; 32]);
-
-/// An account id derived from a single byte, e.g. `aid(6)` is the member.
-#[must_use]
-pub fn aid(n: u8) -> AccountId {
-    AccountId::new([n; 32])
-}
-
-/// A writable, authorized, program-owned account handle.
-#[must_use]
-pub fn meta(id: AccountId) -> AccountMeta {
-    AccountMeta::new(id, true, PROGRAM)
-}
 
 /// A read-only, authorized account handle.
 #[must_use]
@@ -45,12 +39,6 @@ pub fn foreign(id: AccountId) -> AccountMeta {
     AccountMeta::new(id, true, OTHER_PROGRAM)
 }
 
-/// An account handle whose signer flag is false.
-#[must_use]
-pub fn unsigned(id: AccountId) -> AccountMeta {
-    AccountMeta::new(id, false, PROGRAM)
-}
-
 /// Registers and verifies a SACCO owned by `aid(2)`.
 pub fn verified_sacco(ledger: &mut Ledger) -> AccountId {
     ledger.verified_sacco(aid(1), aid(2));
@@ -59,45 +47,40 @@ pub fn verified_sacco(ledger: &mut Ledger) -> AccountId {
 
 /// Adds `member` to the fixture SACCO.
 pub fn add_verified_member(ledger: &mut Ledger, member: AccountId) {
-    ledger.add_member(aid(1), aid(2), member);
+    ledger.seed_legacy_member(member, member);
 }
 
-/// A verified SACCO with approvers `aid(2)` and `aid(3)` and threshold 2.
+/// Register a private member whose account is its signing identity.
 pub fn two_approver_sacco(ledger: &mut Ledger) -> AccountId {
     verified_sacco(ledger);
-    add_verified_member(ledger, aid(6));
+    let mut ctx = enrollment::enrollment(6, 16, vec![], true);
+    ctx.identity = ctx.member.id();
+    ledger.execute(&enrollment::accounts(&ctx), enrollment::call(&ctx));
     ledger.set_approvers(aid(1), &[aid(2), aid(3)], 2);
     aid(1)
 }
 
-/// Applies for a 200_000 loan for member `aid(6)`, threshold 2.
-pub fn applied_loan(ledger: &mut Ledger, loan: AccountId) {
+pub fn applied_loan(ledger: &mut Ledger) {
+    let mut ctx = application::request();
+    ctx.applicant = ctx.member.clone();
+    ledger.execute(&application::roles(&ctx), application::call(&ctx));
+}
+
+pub fn approve(ledger: &mut Ledger, sacco: AccountId, approver: AccountId) {
+    let loan = ledger.loan(descriptor(10).id());
     ledger.execute(
-        &[meta(aid(1)), meta(aid(6)), meta(loan), meta(aid(6))],
-        Instruction::ApplyLoan {
-            amount: 200_000,
-            purpose: "school fees".into(),
-            required_approvals: 2,
-        },
+        &approval::roles(sacco, approver),
+        approval::review(&loan, approver),
     );
 }
 
-/// A fully disbursed 200_000 loan.
-pub fn disbursed_loan(ledger: &mut Ledger, loan: AccountId) {
-    applied_loan(ledger, loan);
+pub fn disbursed_loan(ledger: &mut Ledger) {
+    applied_loan(ledger);
     for approver in [aid(2), aid(3)] {
-        ledger.execute(
-            &[meta(aid(1)), meta(loan), meta(approver)],
-            Instruction::ApproveLoan,
-        );
+        approve(ledger, aid(1), approver);
     }
-    ledger.execute(
-        &[meta(aid(1)), meta(aid(6)), meta(loan), meta(aid(2))],
-        Instruction::DisburseLoan {
-            evidence_cid: "bafy-disbursement".into(),
-            principal: 200_000,
-        },
-    );
+    let ctx = disbursement::request();
+    ledger.execute(&disbursement::roles(&ctx), disbursement::call(&ctx));
 }
 
 /// The SACCO's live totals, as a client would read them.
@@ -155,7 +138,7 @@ impl Ledger {
         self.put(sacco, &state);
     }
 
-    /// Runs `plan`, then applies every emitted effect, exactly as the sequencer does.
+    /// Publish changes only after all effects succeed, so a panic rolls back the instruction.
     pub fn execute(&mut self, accounts: &[AccountMeta], instruction: Instruction) {
         let input = PlanInput {
             self_account_id: PROGRAM,
@@ -164,6 +147,7 @@ impl Ledger {
             instruction_data: encode(&instruction),
         };
         let planned = plan(&input, instruction);
+        let mut pending = self.shards.clone();
         for shard_effect in planned.output().effects.clone() {
             let selector = shard_effect.selector;
             assert_eq!(
@@ -177,15 +161,15 @@ impl Ledger {
             );
             let effect: Effect =
                 decode(&shard_effect.data).expect("planned effect must Borsh-decode");
-            let pre = self
-                .shards
+            let pre = pending
                 .get(&selector.account_id)
                 .cloned()
                 .unwrap_or_default();
             if let Some(post) = apply(effect, &pre) {
-                self.shards.insert(selector.account_id, post);
+                pending.insert(selector.account_id, post);
             }
         }
+        self.shards = pending;
     }
 
     /// A verified SACCO with `admin` as its sole approver.
@@ -213,11 +197,18 @@ impl Ledger {
         self.execute(&[meta(sacco), meta(admin)], Instruction::VerifySacco);
     }
 
-    /// A member of `sacco`, created by `admin`.
-    pub fn add_member(&mut self, sacco: AccountId, admin: AccountId, member: AccountId) {
-        self.execute(
-            &[meta(sacco), meta(member), meta(admin)],
-            Instruction::AddMember { identity: member },
+    /// Legacy fixture for instructions that have not moved to private accounts yet.
+    pub fn seed_legacy_member(&mut self, member: AccountId, identity: AccountId) {
+        self.put(
+            member,
+            &Member {
+                sacco_id: aid(1),
+                identity,
+                savings_balance: 0,
+                share_capital_balance: 0,
+                loan_ids: vec![],
+                officer: None,
+            },
         );
     }
 

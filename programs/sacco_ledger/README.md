@@ -32,8 +32,8 @@ sacco_ledger/
 | `AddMember` | Member account shard |
 | `RecordDeposit` / `ConfirmDeposit` | Savings or share-capital deposit, then member confirmation (accepts the merged two-account form when the member account also signs) |
 | `ApplyLoan` / `ApproveLoan` / `RejectLoan` | Loan application with pinned approval threshold |
-| `DisburseLoan` | Marks the loan disbursed, carrying the principal for cross-checking |
-| `RecordRepayment` | Repayment against a loan |
+| `DisburseLoan` | Checks the private principal and records a private receipt for grouped reporting |
+| `RecordRepayment` | Reduces private debt and records a numbered private receipt for grouped reporting |
 | `ProposeExpense` / `ApproveExpense` / `RejectExpense` | Expense proposal with pinned approval threshold |
 | `ExecuteExpense` | Marks the expense executed, carrying the amount for cross-checking |
 | `PostPeriodSummary` | Writes a period summary from caller-supplied totals |
@@ -50,7 +50,8 @@ veto. Period summary labels must use the canonical
 `YYYY-MM` calendar-month format, and a month cannot be posted twice.
 To keep Borsh shard sizes bounded in this release, each SACCO supports at most
 128 members, 32 approvers and 32 supervisors, and each member can reference at
-most 128 loans. Each SACCO can retain 128 unique period summaries. Approval and
+most 128 loans. The current private member record fits eight loan IDs under
+the standard padding limit. Each SACCO can retain 128 unique period summaries. Approval and
 rejection lists are bounded by the 32-approver limit. Larger deployments need
 registry shards before these limits are raised.
 
@@ -105,7 +106,8 @@ commands and full result for this deployment.
 
 ## Known gaps
 
-1. Member, deposit and loan records are still public accounts; moving them to
-   private accounts is Phase 4 work
-   ([issue #6](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/6)).
+1. The [Phase 4 prototype](../../modules/sacco_core/privacy/README.md)
+   tests private disbursements and repayments locally. Public submission is disabled.
+   Grouped publication of totals and live wallet support
+   remain pending under [issue #6](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/6).
 2. Refunds are handled off chain; the current ledger has no instruction to record a refund yet.

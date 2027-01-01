@@ -6,7 +6,12 @@
     "Loan",
     "Expense",
     "PeriodSummary",
-    "ProgramConfig"
+    "ProgramConfig",
+    "DepositRegister",
+    "DepositAnchor",
+    "Roster",
+    "RosterAnchor",
+    "PrivateReceipt"
   ],
   "description": "Transparent SACCO attestation ledger: deposits, loans and expenses recorded and approved on chain; value stays off chain. Hand-maintained IDL table kept in lockstep with sacco_ledger_core::Instruction (see idl coverage tests).",
   "instructions": [
@@ -123,7 +128,7 @@
           "init": false,
           "name": "sacco",
           "signer": false,
-          "writable": true
+          "writable": false
         },
         {
           "init": true,
@@ -136,12 +141,24 @@
           "name": "admin",
           "signer": true,
           "writable": false
+        },
+        {
+          "init": false,
+          "name": "roster",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "anchor",
+          "signer": false,
+          "writable": true
         }
       ],
       "args": [
         {
-          "name": "identity",
-          "type": "account_id"
+          "name": "private_v1",
+          "type": "bytes"
         }
       ],
       "name": "add_member"
@@ -152,12 +169,12 @@
           "init": false,
           "name": "sacco",
           "signer": false,
-          "writable": true
+          "writable": false
         },
         {
           "init": false,
           "name": "member_account",
-          "signer": false,
+          "signer": true,
           "writable": true
         },
         {
@@ -171,6 +188,18 @@
           "name": "recorder",
           "signer": true,
           "writable": false
+        },
+        {
+          "init": false,
+          "name": "register",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "anchor",
+          "signer": false,
+          "writable": true
         }
       ],
       "args": [
@@ -194,6 +223,10 @@
         {
           "name": "reference",
           "type": "string"
+        },
+        {
+          "name": "private_v1",
+          "type": "bytes"
         }
       ],
       "name": "record_deposit"
@@ -203,13 +236,13 @@
         {
           "init": false,
           "name": "deposit",
-          "signer": false,
+          "signer": true,
           "writable": true
         },
         {
           "init": false,
           "name": "member_account",
-          "signer": false,
+          "signer": true,
           "writable": false
         },
         {
@@ -219,7 +252,12 @@
           "writable": false
         }
       ],
-      "args": [],
+      "args": [
+        {
+          "name": "private_v1",
+          "type": "bytes"
+        }
+      ],
       "name": "confirm_deposit"
     },
     {
@@ -233,7 +271,7 @@
         {
           "init": false,
           "name": "member_account",
-          "signer": false,
+          "signer": true,
           "writable": true
         },
         {
@@ -251,16 +289,8 @@
       ],
       "args": [
         {
-          "name": "amount",
-          "type": "u128"
-        },
-        {
-          "name": "purpose",
-          "type": "string"
-        },
-        {
-          "name": "required_approvals",
-          "type": "u8"
+          "name": "private_v1",
+          "type": "bytes"
         }
       ],
       "name": "apply_loan"
@@ -276,7 +306,7 @@
         {
           "init": false,
           "name": "loan",
-          "signer": false,
+          "signer": true,
           "writable": true
         },
         {
@@ -286,7 +316,12 @@
           "writable": false
         }
       ],
-      "args": [],
+      "args": [
+        {
+          "name": "private_v1",
+          "type": "bytes"
+        }
+      ],
       "name": "approve_loan"
     },
     {
@@ -300,37 +335,7 @@
         {
           "init": false,
           "name": "loan",
-          "signer": false,
-          "writable": true
-        },
-        {
-          "init": false,
-          "name": "approver",
           "signer": true,
-          "writable": false
-        }
-      ],
-      "args": [],
-      "name": "reject_loan"
-    },
-    {
-      "accounts": [
-        {
-          "init": false,
-          "name": "sacco",
-          "signer": false,
-          "writable": true
-        },
-        {
-          "init": false,
-          "name": "member_account",
-          "signer": false,
-          "writable": false
-        },
-        {
-          "init": false,
-          "name": "loan",
-          "signer": false,
           "writable": true
         },
         {
@@ -342,12 +347,61 @@
       ],
       "args": [
         {
-          "name": "evidence_cid",
-          "type": "string"
+          "name": "private_v1",
+          "type": "bytes"
+        }
+      ],
+      "name": "reject_loan"
+    },
+    {
+      "accounts": [
+        {
+          "init": false,
+          "name": "sacco",
+          "signer": false,
+          "writable": false
         },
         {
-          "name": "principal",
-          "type": "u128"
+          "init": false,
+          "name": "member_account",
+          "signer": true,
+          "writable": false
+        },
+        {
+          "init": false,
+          "name": "loan",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "approver",
+          "signer": true,
+          "writable": false
+        },
+        {
+          "init": true,
+          "name": "receipt",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "register",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "anchor",
+          "signer": false,
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "private_v1",
+          "type": "bytes"
         }
       ],
       "name": "disburse_loan"
@@ -358,18 +412,18 @@
           "init": false,
           "name": "sacco",
           "signer": false,
-          "writable": true
+          "writable": false
         },
         {
           "init": false,
           "name": "member_account",
-          "signer": false,
+          "signer": true,
           "writable": false
         },
         {
           "init": false,
           "name": "loan_account",
-          "signer": false,
+          "signer": true,
           "writable": true
         },
         {
@@ -377,20 +431,30 @@
           "name": "approver",
           "signer": true,
           "writable": false
+        },
+        {
+          "init": true,
+          "name": "receipt",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "register",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "anchor",
+          "signer": false,
+          "writable": false
         }
       ],
       "args": [
         {
-          "name": "loan",
-          "type": "account_id"
-        },
-        {
-          "name": "amount",
-          "type": "u128"
-        },
-        {
-          "name": "reference",
-          "type": "string"
+          "name": "private_v1",
+          "type": "bytes"
         }
       ],
       "name": "record_repayment"
@@ -572,14 +636,88 @@
         }
       ],
       "name": "set_required_approvals"
+    },
+    {
+      "accounts": [
+        {
+          "init": false,
+          "name": "register",
+          "signer": true,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "anchor",
+          "signer": false,
+          "writable": false
+        },
+        {
+          "init": false,
+          "name": "sacco",
+          "signer": false,
+          "writable": true
+        },
+        {
+          "init": true,
+          "name": "savings_report",
+          "signer": false,
+          "writable": true
+        },
+        {
+          "init": true,
+          "name": "shares_report",
+          "signer": false,
+          "writable": true
+        },
+        {
+          "init": true,
+          "name": "disbursement_report",
+          "signer": false,
+          "writable": true
+        },
+        {
+          "init": true,
+          "name": "repayment_report",
+          "signer": false,
+          "writable": true
+        },
+        {
+          "init": false,
+          "name": "preparer",
+          "signer": true,
+          "writable": false
+        },
+        {
+          "init": false,
+          "name": "reviewer",
+          "signer": true,
+          "writable": false
+        }
+      ],
+      "args": [
+        {
+          "name": "private_v1",
+          "type": "bytes"
+        }
+      ],
+      "name": "publish_grouped_totals"
     }
   ],
   "name": "sacco_ledger",
   "notes": [
+    "PublishGroupedTotals is private only. private_v1 encodes grouped::Request with Borsh. Freeze, then settle. Report PDAs are initialized only for released categories. Only the register, preparer and reviewer authorize.",
+    "ApplyLoan is private only. private_v1 encodes ApplicationV1 with Borsh. Only the SACCO is public. Omit the final mention only when the member is the registered applicant. Reserve evidence bytes for later disbursement. Append officer: Option<AccountId> matching the enrolled public officer account exactly.",
+    "AddMember is private only. private_v1 is Borsh EnrollmentV1. The first registration binds the private roster and checks legacy IDs. Further registrations use the same binding. Append officer: Option<AccountId> verified by the enrolling admin. None attests no officer role. Older unlinked payloads are invalid.",
+    "RecordDeposit is private only. private_v1 encodes DepositContextV1 with Borsh. Admin enrollment initializes register and anchor together. Subsequent calls check the anchor without rewriting it.",
     "Attestation model: the program records and approves off-chain money events; it holds no value and no token transfers occur.",
-    "Unit variants (verify_sacco, confirm_deposit, approve/reject loan and expense) carry no args; arg names match the Instruction enum fields exactly.",
+    "ConfirmDeposit is private only. private_v1 encodes ConfirmationV1 with Borsh. All three roles require private authorization. Merge the last two mentions only when the member is the registered identity.",
+    "ApproveLoan is private only. private_v1 encodes ApprovalV1 with Borsh. The SACCO and committee signer are public. The authorized loan and review digest are private.",
+    "RejectLoan is private only. private_v1 encodes VoteV1 with a rejection digest. The public committee check is identical for approval and rejection.",
+    "DisburseLoan is private only. private_v1 encodes DisbursementV1 with Borsh. Only the SACCO, approver and shared register anchor are public. The receipt is pending grouped reporting.",
+    "RecordRepayment is private only. private_v1 encodes RepaymentV1 with Borsh. Include the original deposit acceptances and repayment history. After the first repayment, RecordDeposit requires DepositWithRepayments.",
+    "Unit variants (verify_sacco, approve_expense and reject_expense) carry no args. Argument names match the Instruction enum fields.",
     "Approval thresholds are pinned into loans and expenses at creation and validated against the live SACCO config, because an effect cannot read another shard.",
-    "Accounts with init: true require authorization (signer: true) so plan can claim the empty shard, except config: initialize validates its deterministic program-derived address instead.",
+    "Initialized accounts require authorization except for the deterministic config and grouped report addresses checked by the program.",
     "In v1 verify_sacco is self-verification by the SACCO admin."
   ],
   "types": {

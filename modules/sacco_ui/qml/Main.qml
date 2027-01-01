@@ -29,20 +29,14 @@ Item {
     Component.onCompleted: refreshStatus()
 
     // Bridge the scaffold's callModule API to the view-level `call(method, args)`.
+    property int walletOperation: 0
     property var bridge: QtObject {
+        readonly property int walletOperation: root.walletOperation
         function call(method, args) {
             const raw = logos.callModule("sacco_core", method, args)
-            if (typeof raw !== "string") {
-                root.lastResult = JSON.stringify(raw)
-                return root.lastResult
-            }
-            try {
-                const decoded = JSON.parse(raw)
-                root.lastResult = typeof decoded === "string" ? decoded : JSON.stringify(decoded)
-            } catch (e) {
-                root.lastResult = raw
-            }
-            return root.lastResult
+            if (typeof raw !== "string") return JSON.stringify(raw)
+            const decoded = JSON.parse(raw)
+            return typeof decoded === "string" ? decoded : raw
         }
     }
 
@@ -71,7 +65,9 @@ Item {
             Layout.fillWidth: true
         }
 
+        CheckBox { id: setup; visible: roleTabs.currentIndex !== 2; text: "Show public ledger setup" }
         GroupBox {
+            visible: setup.checked && roleTabs.currentIndex !== 2
             title: "Local LEZ transaction context"
             Layout.fillWidth: true
             Layout.preferredHeight: 216
@@ -96,6 +92,8 @@ Item {
 
         TabBar {
             id: roleTabs
+            objectName: "tabs"
+            onCurrentIndexChanged: setup.checked = false
             Layout.fillWidth: true
             TabButton { text: "Member" }
             TabButton { text: "Committee" }
@@ -131,7 +129,9 @@ Item {
         }
 
         GroupBox {
-            title: "Last core response"
+            visible: setup.checked && roleTabs.currentIndex !== 2
+            implicitWidth: 400
+            title: "Setup response"
             Layout.fillWidth: true
             Layout.preferredHeight: 70
             TextArea {

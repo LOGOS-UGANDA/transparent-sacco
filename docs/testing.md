@@ -124,15 +124,25 @@ In Basecamp, use **Package Manager → Install LGX Package** and select the `.lg
 3. Open Transparent SACCO UI.
 4. Set the ledger context (program, SACCO, fee payer and signer accounts) against the local sequencer from [deploy.md](./deploy.md).
 
-### 4. Pass criteria (Phase 3 demo flow)
+### 4. Current Basecamp checks
 
-- Modules install without variant errors and the UI opens with the Member, Committee and Auditor tabs
-- Committee tab: `RecordDeposit` saves a savings deposit
-- Member tab: the deposit is visible and **Confirm deposit** marks it confirmed
-- Committee tab: an expense is proposed, approved by the required approvers, and executed; its status shows the approval count
-- Deposits and expenses are readable as public accounts on the local sequencer
+1. Open the Member, Committee and Auditor tabs. Refresh the public totals against the configured local SACCO. Expect only released totals. A quiet public balance does not imply no deposits.
+2. Check the Member page for the custody warning. Without an authorized wallet session, no private record should open. Ordinary Basecamp cannot record or confirm deposits. A private write must stop without a public fallback. Never enter a real reference to test this.
+3. With fictional public data, exercise the Committee expense proposal, approval and execution controls. Check the status and approval count. Keep personal details out of public expense evidence.
+4. For enrollment, private deposits, confirmation, loan actions and supervisor access, follow the [local Qt pilot instructions](phase4-acceptance.md#running-the-screens). Check that confirmation leaves savings unchanged and that the public figure changes only after grouped publication. The pilot uses a separate wallet host and development proofs.
 
-These were last verified for the Phase 3 demo; see [screenshots/issue-5/](./screenshots/issue-5/). Private member balances (Phase 4) are not covered yet.
+The [Phase 3 screenshots](screenshots/issue-5/) show an older public deposit workflow. They are not acceptance evidence for this branch.
+
+### Officer conflict regression tests
+
+From `programs/` in the configured development environment run
+
+```bash
+RISC0_DEV_MODE=1 cargo test --locked --test loans --test deposits
+```
+
+The linked public account must fail to record its own deposit, approve or reject its own loan. Another eligible officer must succeed. Removing or changing the application link must leave both member and loan state unchanged. Use freshly enrolled fixtures after changing the private record layout.
+
 
 ---
 
@@ -151,6 +161,6 @@ When `logos-repo.json` has a real `indexUrl`:
 1. Basecamp stack rehearsal (A)
 2. Prototype UX (B) if you care about screens
 3. LEZ program tests + local deploy (C)
-4. Package + install modules in Basecamp and run the demo flow (E)
+4. Package + install modules in Basecamp and run the current public checks (E)
 
 The product records off-chain activity; do not add SACCO fund custody or transfers.

@@ -87,6 +87,10 @@ public:
     std::string listMyLoans(const std::string& memberAccount);
     std::string listPeriodSummaries();
     std::string getAuditTrail();
+    std::string readMemberRecord(const std::string& reference);
+    std::string inspectPrivateRecord(const std::string& reference);
+    std::string freezeGroupedReport(const std::string& reference);
+    std::string settleGroupedReport(const std::string& reference);
 logos_events:
     /// Emitted when an instruction is queued (UI feedback).
     void operationSubmitted(const std::string& operation, const std::string& detail);

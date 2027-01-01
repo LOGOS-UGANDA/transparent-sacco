@@ -2,45 +2,30 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 
-// Auditor view: full trail with evidence links (issue #5 checklist).
-Item {
+ScrollView {
     id: root
     property var bridge
-    property var trail: []
     property string message: ""
+    contentWidth: availableWidth
+    clip: true
 
     function refresh() {
+        message = "Public history unavailable."
         if (!bridge) return
         try {
-            const response = JSON.parse(bridge.call("getAuditTrail", []))
-            trail = response.data && Array.isArray(response.data) ? response.data : []
-            message = trail.length
-                ? "Showing indexed transaction records; the current indexer response does not include decodable shard data."
-                : "No indexed transactions are available. Check indexer sync status."
-        } catch (e) { message = "sacco_core not reachable: " + e }
+            const reply = JSON.parse(bridge.call("getAuditTrail", []))
+            if (reply.status === "indexed" && Array.isArray(reply.data))
+                message = "Recent public transactions returned (up to 100) - " + reply.data.length
+        } catch (_) { }
     }
-    Component.onCompleted: refresh()
+    onBridgeChanged: refresh()
 
     ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 16
+        width: root.availableWidth
         spacing: 12
-
-        Label { text: "Audit trail"; font.bold: true; font.pixelSize: 18 }
-        Label { text: root.message; color: "firebrick"; visible: root.message !== "" }
-        Button { text: "Refresh"; onClicked: root.refresh() }
-
-        ListView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            model: root.trail
-            delegate: Frame {
-                width: ListView.view.width
-                ColumnLayout {
-                    width: parent.width
-                    Label { text: JSON.stringify(modelData); wrapMode: Text.Wrap; Layout.fillWidth: true }
-                }
-            }
-        }
+        Label { text: "Supervisory committee"; font.bold: true; font.pixelSize: 18 }
+        WalletRequest { bridge: root.bridge; Layout.fillWidth: true }
+        Label { text: root.message; Layout.fillWidth: true; wrapMode: Text.Wrap }
+        Button { text: "Refresh public history"; onClicked: root.refresh() }
     }
 }

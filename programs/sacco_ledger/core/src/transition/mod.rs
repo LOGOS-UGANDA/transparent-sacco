@@ -5,5 +5,7 @@ pub mod deposit;
 pub mod expense;
 pub mod loan;
 pub mod member;
+pub mod register;
+pub mod roster;
 pub mod sacco;
 pub mod summary;

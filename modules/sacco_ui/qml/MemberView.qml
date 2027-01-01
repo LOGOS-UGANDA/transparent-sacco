@@ -2,172 +2,55 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 
-// Member view: my deposits, my loan, SACCO totals (issue #5 checklist).
-Item {
+ScrollView {
     id: root
-    property var bridge          // the Main.qml logos bridge
-    property string memberAccount: ""
-    property string depositAccount: ""
-    property var saccoTotals: ({})
-    property var myMember: ({})
-    property var myDeposit: ({})
-    property var myLoans: []
-    property string message: ""
+    property var bridge
+    property var totals: []
+    clip: true
+    contentWidth: availableWidth
 
     function refresh() {
+        totals = []
         if (!bridge) return
         try {
-            const sacco = JSON.parse(bridge.call("getSacco", []))
-            saccoTotals = sacco.data ? (sacco.data.state || sacco.data) : ({})
-            if (memberAccount !== "") {
-                const member = JSON.parse(bridge.call("getMember", [memberAccount]))
-                myMember = member.data ? (member.data.state || member.data) : ({})
-            } else {
-                myMember = ({})
-            }
-            if (depositAccount !== "") {
-                const deposit = JSON.parse(bridge.call("getDeposit", [depositAccount]))
-                myDeposit = deposit.data ? (deposit.data.state || deposit.data) : ({})
-            } else {
-                myDeposit = ({})
-            }
-            myLoans = []
-            if (sacco.status === "indexed_metadata_only")
-                message = "The indexer sees these accounts, but its current API omits shard bytes, so balances and deposit records cannot be decoded yet."
-            else
-                message = ""
-        } catch (e) {
-            message = "sacco_core not reachable: " + e
-        }
+            const reply = JSON.parse(bridge.call("getSacco", []))
+            if (!reply.data || reply.status === "indexed_metadata_only" || reply.status === "error") return
+            const s = reply.data.state || reply.data
+            const values = [s.total_deposits_savings, s.total_deposits_share_capital,
+                            s.total_loans_disbursed, s.total_loans_repaid, s.total_expenses]
+            totals = values.map(function(v) {
+                if (typeof v === "number" && !Number.isSafeInteger(v)) return "-"
+                return (typeof v === "string" || typeof v === "number") && /^[0-9]{1,39}$/.test(String(v)) ? String(v) : "-"
+            })
+            if (totals.every(function(v) { return v === "-" })) totals = []
+        } catch (_) { totals = [] }
     }
-    onMemberAccountChanged: refresh()
+    onBridgeChanged: refresh()
 
-    ScrollView {
-        id: memberScroll
-        anchors.fill: parent
-        clip: true
-
-        ColumnLayout {
-            x: 16
-            y: 16
-            width: memberScroll.availableWidth - 32
-            spacing: 12
-
-        Label { text: "My account"; font.bold: true; font.pixelSize: 18 }
+    ColumnLayout {
+        width: root.availableWidth
+        spacing: 10
+        WalletRequest { bridge: root.bridge; memberRead: true; Layout.fillWidth: true }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("This pilot trusts one wallet operator. Use fictional records only. Under planned group custody, any custodian can read balances and two together can do anything the SACCO can do in the ledger.")
+        }
         RowLayout {
-            TextField {
+            Label { text: "Public SACCO totals (UGX)"; font.bold: true; Layout.fillWidth: true }
+            Button { text: "Refresh totals"; objectName: "refresh"; onClicked: root.refresh() }
+        }
+        Label { visible: !root.totals.length; text: "Totals unavailable. Check ledger setup and sync." }
+        Repeater {
+            model: root.totals
+            delegate: RowLayout {
                 Layout.fillWidth: true
-                placeholderText: "member ledger account ID"
-                text: root.memberAccount
-                onTextChanged: root.memberAccount = text
-            }
-            Button { text: "Refresh"; onClicked: root.refresh() }
-        }
-        Label { text: root.message; color: "firebrick"; visible: root.message !== "" }
-
-        GroupBox {
-            title: "SACCO totals (public)"
-            Layout.fillWidth: true
-            GridLayout {
-                columns: 2
-                Label { text: "Savings deposits" }
-                Label { text: root.saccoTotals.total_deposits_savings ?? "—" }
-                Label { text: "Share capital" }
-                Label { text: root.saccoTotals.total_deposits_share_capital ?? "—" }
-                Label { text: "Loans disbursed" }
-                Label { text: root.saccoTotals.total_loans_disbursed ?? "—" }
-                Label { text: "Loans repaid" }
-                Label { text: root.saccoTotals.total_loans_repaid ?? "—" }
-                Label { text: "Expenses" }
-                Label { text: root.saccoTotals.total_expenses ?? "—" }
-            }
-        }
-
-        GroupBox {
-            title: "My balances"
-            Layout.fillWidth: true
-            GridLayout {
-                columns: 2
-                Label { text: "Savings" }
-                Label { text: root.myMember.savings_balance ?? "—" }
-                Label { text: "Share capital" }
-                Label { text: root.myMember.share_capital_balance ?? "—" }
-            }
-        }
-
-        GroupBox {
-            title: "My deposits"
-            Layout.fillWidth: true
-            ColumnLayout {
-                anchors.fill: parent
-                RowLayout {
-                    Layout.fillWidth: true
-                    TextField {
-                        Layout.fillWidth: true
-                        placeholderText: "deposit ledger account ID"
-                        text: root.depositAccount
-                        onTextChanged: root.depositAccount = text
-                    }
-                    Button { text: "Load deposit"; onClicked: root.refresh() }
-                }
                 Label {
                     Layout.fillWidth: true
-                    visible: Object.keys(root.myDeposit).length > 0
-                    text: root.myDeposit.amount
-                          ? root.myDeposit.amount + " (" + root.myDeposit.deposit_type + ") ref "
-                            + root.myDeposit.reference
-                            + (root.myDeposit.confirmed_by_member
-                               ? "  ✓ confirmed" : "  — awaiting my confirmation")
-                          : "No deposit record loaded."
-                    wrapMode: Text.Wrap
+                    text: ["Savings", "Share capital", "Loans paid out", "Loan repayments", "Expenses"][index]
                 }
-                Button {
-                    text: "Confirm deposit"
-                    enabled: Object.keys(root.myDeposit).length > 0
-                             && root.memberAccount !== ""
-                             && !root.myDeposit.confirmed_by_member
-                    onClicked: root.call("confirmDeposit", [root.depositAccount, root.memberAccount])
-                }
+                Label { text: modelData }
             }
         }
-
-        GroupBox {
-            title: "My loans"
-            Layout.fillWidth: true
-            ListView {
-                width: parent.width; height: Math.min(contentHeight, 120)
-                model: root.myLoans
-                delegate: Label {
-                    text: modelData.principal + " — " + modelData.status +
-                          " — repaid " + modelData.repaid_amount
-                }
-            }
-        }
-
-        RowLayout {
-            TextField {
-                id: loanAmount
-                placeholderText: "loan amount"
-                validator: IntValidator { bottom: 1 }
-            }
-            TextField { id: loanPurpose; placeholderText: "purpose" }
-            TextField { id: loanAccount; placeholderText: "new loan account" }
-            Button {
-                text: "Apply for loan"
-                onClicked: root.call("applyLoan", [root.memberAccount, loanAccount.text, loanAmount.text, loanPurpose.text])
-            }
-        }
-        }
-    }
-
-    function call(method, args) {
-        try {
-            const response = JSON.parse(bridge.call(method, args))
-            if (response.status === "submitted") {
-                message = "Deposit confirmed. Transaction " + response.data.tx_hash
-            } else {
-                message = response.error || "The ledger did not submit the confirmation."
-            }
-        } catch (e) { message = "Error: " + e }
     }
 }

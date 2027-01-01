@@ -1,0 +1,189 @@
+--- a/src/lez_core_module.h
++++ b/src/lez_core_module.h
+@@ -97,6 +97,20 @@
+     // "program_first_segment_hex", "immutable"} and "membership_proof": {"index", "path": [hex, ...]}.
+     // An empty `program_elf` runs the disclosed program at "account_id" natively.
+     std::string send_generic_private_transaction(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json, const std::vector<std::vector<uint8_t>>& program_dependencies, const std::vector<std::string>& dependency_kinds_json, const std::vector<std::string>& shard_program_account_ids_hex);
++    // Test-only grouped reporting. Register, anchor, SACCO, four slots, preparer, reviewer.
++    std::string send_sacco_grouped_totals(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
++    // SACCO, private member, private receipt, recorder, private register, public anchor.
++    std::string send_sacco_deposit(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
++    // SACCO, private member, private loan, recorder, private receipt, private register, public anchor.
++    std::string send_sacco_loan_payment(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
++    // SACCO, private member, administrator, private roster, public anchor.
++    std::string send_sacco_member(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
++    // Private receipt, member and (if distinct) registered identity.
++    std::string send_sacco_confirmation(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
++    // Public SACCO, private member, new private loan, optional separate private identity.
++    std::string send_sacco_application(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
++    // Public SACCO, private loan, public committee signer.
++    std::string send_sacco_loan_vote(const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json);
+     // Deploys `program_elf` via `program_loader`: one write-once segment account per
+     // 96 KiB chunk of the ELF (in chain order), plus a header account pointing at the
+     // chain. The wallet must hold the signing keys for every account passed in.
+@@ -121,6 +135,8 @@
+     std::vector<std::string> get_all_labels_for_account(const std::string& account_id_hex, bool is_private);
+
+ private:
++    enum class PrivateRoute { Generic, Deposit, LoanPayment, Membership, Confirmation, Application, LoanVote, GroupedTotals };
++    std::string sendPrivate(PrivateRoute route, const std::vector<std::string>& account_ids, const std::vector<uint8_t>& instruction, const std::vector<uint8_t>& program_elf, const std::string& program_kind_json, const std::vector<std::vector<uint8_t>>& program_dependencies, const std::vector<std::string>& dependency_kinds_json, const std::vector<std::string>& shard_program_account_ids_hex);
+     WalletHandle* walletHandle = nullptr;
+ };
+ // clang-format on
+--- a/src/lez_core_module.cpp
++++ b/src/lez_core_module.cpp
+@@ -964,6 +964,90 @@
+     const std::vector<std::string>& dependency_kinds_json,
+     const std::vector<std::string>& shard_program_account_ids_hex
+ ) {
++    return sendPrivate(PrivateRoute::Generic, account_ids, instruction, program_elf, program_kind_json,
++                       program_dependencies, dependency_kinds_json, shard_program_account_ids_hex);
++}
++
++std::string LEZCoreModule::send_sacco_deposit(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    if (accounts.size() != 6 || instruction.empty() || elf.empty())
++        return transferResultToJson(nullptr, "Invalid deposit request");
++    return sendPrivate(PrivateRoute::Deposit, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::send_sacco_loan_payment(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    if (accounts.size() != 7 || instruction.empty() || elf.empty())
++        return transferResultToJson(nullptr, "Invalid loan payment request");
++    return sendPrivate(PrivateRoute::LoanPayment, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::send_sacco_member(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    if (accounts.size() != 5 || instruction.empty() || elf.empty())
++        return transferResultToJson(nullptr, "Invalid membership request");
++    return sendPrivate(PrivateRoute::Membership, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::send_sacco_confirmation(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    if ((accounts.size() != 2 && accounts.size() != 3) || instruction.empty() || elf.empty())
++        return transferResultToJson(nullptr, "Invalid confirmation request");
++    return sendPrivate(PrivateRoute::Confirmation, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::send_sacco_application(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    if ((accounts.size() != 3 && accounts.size() != 4) || instruction.empty() || elf.empty())
++        return transferResultToJson(nullptr, "Invalid loan application");
++    return sendPrivate(PrivateRoute::Application, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::send_sacco_loan_vote(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    if (accounts.size() != 3 || instruction.empty() || elf.empty())
++        return transferResultToJson(nullptr, "Invalid loan vote");
++    return sendPrivate(PrivateRoute::LoanVote, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::send_sacco_grouped_totals(
++    const std::vector<std::string>& accounts, const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& elf, const std::string& kind
++) {
++    // Borsh Instruction::PublishGroupedTotals followed by a nonempty byte vector.
++    constexpr uint8_t groupedTag = 19;
++    if (accounts.size() != 9 || elf.empty() || instruction.size() <= 5 || instruction[0] != groupedTag)
++        return transferResultToJson(nullptr, "Invalid grouped report");
++    uint32_t length = 0;
++    for (unsigned i = 0; i < 4; ++i)
++        length |= uint32_t(instruction[i + 1]) << (8 * i);
++    if (length != instruction.size() - 5)
++        return transferResultToJson(nullptr, "Invalid grouped report length");
++    return sendPrivate(PrivateRoute::GroupedTotals, accounts, instruction, elf, kind, {}, {}, {});
++}
++
++std::string LEZCoreModule::sendPrivate(
++    PrivateRoute route,
++    const std::vector<std::string>& account_ids,
++    const std::vector<uint8_t>& instruction,
++    const std::vector<uint8_t>& program_elf,
++    const std::string& program_kind_json,
++    const std::vector<std::vector<uint8_t>>& program_dependencies,
++    const std::vector<std::string>& dependency_kinds_json,
++    const std::vector<std::string>& shard_program_account_ids_hex
++) {
+     if (dependency_kinds_json.size() != program_dependencies.size()) {
+         fprintf(
+             stderr, "send_generic_private_transaction: dependency_kinds_json size must match program_dependencies\n"
+@@ -1040,6 +1124,13 @@
+     program_with_dependencies.programs = programs.data();
+     program_with_dependencies.programs_size = static_cast<uintptr_t>(programs.size());
+
++    std::vector<FfiBytes32> selected;
++    const bool sacco = route != PrivateRoute::Generic;
++    const bool hasAnchor = route == PrivateRoute::Deposit || route == PrivateRoute::LoanPayment || route == PrivateRoute::Membership;
++    const int signerSlot = (route == PrivateRoute::Membership || route == PrivateRoute::LoanVote) ? 2 : 3;
++    if (sacco && !root.has_account_id)
++        return transferResultToJson(nullptr, "SACCO request requires a program account");
++
+     std::vector<FfiAccountIdentity> identities_resolved;
+     identities_resolved.reserve(account_ids.size());
+     auto free_identities = [&identities_resolved]() {
+@@ -1060,13 +1151,28 @@
+             );
+         }
+
+-        WalletFfiError error = wallet_ffi_resolve_private_account(walletHandle, id, &acc_identity);
++        if (sacco) {
++            for (const auto& previous : selected) {
++                if (std::memcmp(previous.data, id.data, 32) == 0) {
++                    free_identities();
++                    return transferResultToJson(nullptr, "Duplicate SACCO role");
++                }
++            }
++            selected.push_back(id);
++        }
++        const bool grouped = route == PrivateRoute::GroupedTotals;
++        const bool sign = grouped ? (i == 7 || i == 8) : i == signerSlot;
++        // A missing private account must never fall back to public.
++        const bool isPublic = (grouped && i != 0)
++            || (route == PrivateRoute::Application && i == 0)
++            || (route == PrivateRoute::LoanVote && (i == 0 || i == signerSlot))
++            || (hasAnchor && (i == 0 || i == signerSlot || i + 1 == account_ids.size()));
++        const auto error = isPublic
++            ? wallet_ffi_resolve_public_account(id, sign, &acc_identity)
++            : wallet_ffi_resolve_private_account(walletHandle, id, &acc_identity);
+         if (error != SUCCESS) {
+-            fprintf(stderr, "wallet_ffi_resolve_private_account failed for index %d: wallet FFI error %d\n", i, error);
+             free_identities();
+-            return transferResultToJson(
+-                nullptr, std::string("wallet_ffi_resolve_private_account: wallet FFI error ") + std::to_string(error)
+-            );
++            return transferResultToJson(nullptr, "Account resolution failed");
+         }
+         identities_resolved.push_back(acc_identity);
+     }
+@@ -1105,6 +1211,15 @@
+             nullptr, std::string("send_generic_private_transaction: wallet FFI error ") + std::to_string(error)
+         );
+     }
++    if (sacco) {
++        // Keep transaction secrets inside the wallet boundary.
++        FfiTransferResult response{};
++        response.success = result.success;
++        response.tx_hash = result.tx_hash;
++        const auto json = transferResultToJson(&response, std::string());
++        wallet_ffi_free_transaction_result(&result);
++        return json;
++    }
+     std::string resultJson = genericTransactionResultToJson(&result, std::string());
+     wallet_ffi_free_transaction_result(&result);
+     return resultJson;

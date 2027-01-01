@@ -13,11 +13,13 @@ Desktop UI hosted by Basecamp or `logos-standalone-app`. Calls `sacco_core` thro
 
 `qml/Main.qml` sets the ledger context (program, SACCO, fee payer and signer accounts) and hosts three role tabs:
 
-- **Member** (`MemberView.qml`): SACCO totals, the member's savings and share capital, loading and confirming a deposit, the member's loans, and applying for a loan
-- **Committee** (`CommitteeView.qml`): record deposits, propose expenses, approve or reject loans and expenses, set the approval threshold, execute expenses, and record loan disbursements and repayments
-- **Auditor** (`AuditorView.qml`): the audit trail, read as the SACCO account's transaction history from the indexer
+- **Member** opens public totals. Click **Refresh totals** to read the configured SACCO. Missing or unsafe numbers appear as a dash. Use a one-time member reference and **View record** for an authorized private read. This requires a trusted wallet session and a separate enrolled signer. Only fictional enrollment is provided in the pilot.
+- **Committee** keeps public expense controls. For a grouped report, verify the period and action in the trusted wallet. Select **Freeze**, enter its one-time reference and click **Submit Freeze**. Wait for wallet confirmation. Use a fresh settlement reference for **Settle**. Pending means the wallet still needs to confirm the result. Check an unknown outcome before retrying. No money moves.
+- **Auditor** shows the number of recent public transactions. Enter a supervisor reference and click **View record**. Only one record appears. Click **Clear** or switch tabs to hide it. The screen also clears after 60 seconds.
 
-Every action goes through `sacco_core`, which submits the matching `sacco_ledger` instruction. The Phase 3 demo flow is captured in [`docs/screenshots/issue-5/`](../../docs/screenshots/issue-5/). The React/Hardhat `prototype/` is a superseded custody demo, not a source for current product behavior.
+Tabs select tools. The trusted wallet decides access. Treat each reference like a password. Never share it in screenshots or messages. The app cannot issue references. Wallet actions need a configured local Linux wallet host. The standard Basecamp entry point keeps individual writes disabled. The separate [local Qt pilot](../../docs/phase4-acceptance.md) lets a wallet user sign prepared private actions and tests automatic delivery.
+
+Run the offscreen test from the repository root with PySide6 Essentials installed using python modules/sacco_ui/tests/privacy.py. It uses fictional responses and sends nothing to LEZ.
 
 ## Build / preview
 
