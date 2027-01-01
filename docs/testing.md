@@ -89,7 +89,7 @@ Official walkthrough: [Build and run a Logos core module](https://docs.logos.co/
 
 ---
 
-### Storage retrieval verification (Deliverable A)
+### Storage retrieval verification
 
 From the repository root, run the offline suite with Python 3.11 or later:
 
@@ -100,13 +100,17 @@ python3 -B -m unittest discover -s scripts/storage/tests -v
 The suite uses simulated CLI and node responses. It checks retrieval integrity,
 event correlation, deadline and cancellation classification, and the conditions
 each topology must satisfy. It does not start LOGOS or establish live
-compatibility.
+compatibility. The Storage GitHub Actions workflow is configured to run this
+same command with Python 3.11 and 3.12 when Storage scripts or the workflow
+change. Hosted job
+results must be checked separately after publication.
 
 #### Prepare the pinned standalone bundle
 
 Use x86-64 Linux or WSL with Python 3.11+, a Linux kernel with PID descriptors
-(`pidfd_open` and `pidfd_send_signal`), user network namespaces, and tmpfs at
-`/tmp`. The recipe uses `curl`, `tar` and `sha256sum`. Live runs also use
+(`pidfd_open` and `pidfd_send_signal`), user network and mount namespaces, and support for mounting a private tmpfs.
+The launcher also supports a disk-backed `/tmp`. It was exercised with
+persistent ext4 bound to `/tmp` inside a private outer namespace. The recipe uses `curl`, `tar` and `sha256sum`. Live runs also use
 `ip`, `ss` and `unshare`. Check space with `df -h /tmp "$HOME"` or substitute
 the filesystem where you will keep the lab. Allow at least **1 GiB free** there
 and **64 MiB free** on tmpfs for the current synthetic suite. These are working
@@ -179,18 +183,28 @@ archives and extracted files outside Git.
 
 #### Run the isolated scenarios
 
-**Live verification requires a separately approved run.** Set `NEW_LAB` to a nonexistent absolute path outside the repository
-whose parent already exists.
+Set `NEW_LAB` to a nonexistent absolute path outside the repository
+whose parent already exists. Keep `NEW_LAB` and `APPDIR` on persistent storage
+outside `/tmp`: the private mount hides the host's `/tmp` contents.
 
 ```bash
 python3 -B -m scripts.storage.scenarios --help
-SACCO_PARENT_NETNS=$(readlink /proc/self/ns/net) unshare -Urn sh -ec '
+SACCO_PARENT_NETNS=$(readlink /proc/self/ns/net) unshare -Urnm sh -ec '
+  mount --make-rprivate /
+  mount -t tmpfs -o size=64M,mode=1777,nosuid,nodev tmpfs /tmp
   ip link set lo up
   python3 -B -m scripts.storage.scenarios --runtime-dir "$1" --lab-root "$2" --scenario all
 ' sh "$APPDIR" "$NEW_LAB"
 ```
 
-Use the launcher command as shown. It supplies `SACCO_PARENT_NETNS` from
+Use the launcher command as shown. It creates dedicated network and mount
+namespaces, disables mount propagation and mounts a private 64 MiB tmpfs at
+`/tmp`. These mounts disappear when the namespace exits; they do not change
+the host mounts. If user namespaces or mounts are prohibited by host policy,
+stop and report that prerequisite rather than changing host configuration.
+The command requires `mount` in addition to the tools listed above.
+
+Use a new lab root for each run. The launcher supplies `SACCO_PARENT_NETNS` from
 the parent process before `unshare`. If PID 1's namespace link is inaccessible,
 the verifier trusts that launcher-supplied reference. A different namespace
 identifier alone establishes neither freshness nor exclusive ownership.
@@ -209,6 +223,18 @@ select one case with a fresh lab root.
 | `cold-offline` | A is stopped and healthy B has neither content nor peers. Passing the negative case requires a qualifying timeout and a CID-specific missing-manifest diagnostic from that attempt. Availability remains unknown. |
 | `alternate` | C obtains and advertises the verified fixture before A stops. Fresh B verifies the bytes while connected only to C. |
 
+Each case generates a deterministic **4 MiB (4,194,304-byte)** fictional file
+with varying 64 KiB blocks. Successful retrieval requires a matching completion,
+actual length, SHA-256 and byte comparison against the original. All four cases passed on the pinned bundle with this launcher in a controlled
+WSL simulation. The outer namespace used a disk-backed ext4 `/tmp`. The
+launcher created separate network and mount namespaces and replaced that
+view of `/tmp` with its private 64 MiB tmpfs. The host mount record matched
+before and after. This run exercised the disk-backed startup path in the
+simulation. Running on a stock WSL installation remains to be verified.
+The five successful outputs matched the originals in length, SHA-256 and
+bytes. The cold-offline case passed its timeout and missing-manifest checks,
+and all cases confirmed process and listener cleanup.
+
 Each case prints a JSON verdict and stops the suite on the first failure.
 Inspect `evidence.jsonl` and the per-node logs under the external lab root.
 Short socket paths and transient LevelDB metadata live in private tmpfs.
@@ -226,14 +252,62 @@ stored bytes and a CID from confirmed upload completion. An accepted call is
 only dispatch. A matching success event and fresh output must precede a
 verified result. Each receiver instance gets one reservation per CID in a
 private, exclusively owned session. Recover by confirming termination and
-starting a new instance. A caller deadline and a CLI-reported timeout are
+starting a new instance. Even a refused or failed dispatch can leave the CID
+reserved; this laboratory policy is not an application retry strategy. Never
+clear reservation markers to retry an unsettled transfer.
+
+Expected SHA-256 and byte length must come from trusted upload-side metadata
+for the exact stored bytes, bound to the confirmed CID and document version.
+Do not derive expected values from downloaded output. Before app integration,
+coordinate with the upload owner on where this metadata is held and how it is
+bound to the record, including whether it describes plaintext or ciphertext.
+The ledger currently supplies no agreed fields for these values; this tool
+does not add them or change shared interfaces.
+
+A caller deadline and a CLI-reported timeout are
 recorded separately. Cancellation acknowledgement and a generic stream
 failure do not confirm cancellation. The supported claims are limited to
 the given fixture, peers and observation window.
 
-#### Standalone runtime findings (Assignment 08)
+#### Startup findings and test workaround
 
-The four live cases passed using the pinned 03D bundle. Online and alternate
+Earlier isolated runs encountered a 128-byte UNIX socket pathname, beyond the
+Linux pathname socket limit (108 bytes including the terminating null). Short
+node-specific `TMPDIR` paths resolved the observed bind failure. A separate
+readiness check ran before the daemon created its client configuration; bounded
+observation of configuration creation and successful runtime communication
+replaced that premature check.
+
+Storage 3.0.2 then returned an empty initialization error after approximately
+1.003 seconds. Its pinned source uses a 1,000 ms callback deadline. Filesystem
+measurements and an unfinished LevelDB metadata file supported a slow-metadata
+hypothesis. Initialization succeeded with private tmpfs metadata and explicit
+init-before-start ordering. These observations do not isolate filesystem
+latency as the sole cause or explain the earlier signal 11 termination.
+
+The tmpfs placement is a **laboratory workaround**, not durable application
+storage. Metadata is volatile and is lost on host restart or namespace teardown.
+Snapshots taken after confirmed shutdown preserve diagnostic evidence; they
+are not crash recovery or a demonstrated application restore procedure. Block
+data and permanent evidence remain on persistent storage. CLI 0.3.2 and its
+pinned runtime remain the baseline.
+
+A separate normal-disk comparison used the published CLI 0.4.0 bundle with
+Storage 3.1.0 and backend 0.6.0-e614fea3. The first node rejected the old
+configuration after 1.706 seconds. Removing the obsolete
+`no-bootstrap-node` setting while keeping an empty bootstrap list let that
+node initialize in 0.486 seconds on a fresh ext4 store. Its peer initialized in
+0.601 seconds with its own store and only the first node as bootstrap.
+The peer retrieved the 4 MiB fixture with matching completion, length, SHA-256
+and bytes. Both nodes shut down cleanly. This experiment used a separate
+runner. It shows normal-disk operation for the tested configuration and
+bundle. The successful calls both took less than one second, so the comparison
+cannot establish that the longer initialization timeout resolved the earlier
+failure.
+
+#### Historical standalone scenario results
+
+The four live cases passed using the pinned CLI 0.3.2 bundle. Online and alternate
 retrievals matched the synthetic originals. The retained case matched both
 before and after B restarted using its existing store. All verified files
 were 113 bytes and passed SHA-256 and a separate byte comparison. The
@@ -242,7 +316,8 @@ missing-manifest diagnostic from the backend, with no output. Its passing
 verdict establishes the expected bounded failure, with wider availability
 unknown.
 
-Separate live negative probes rejected a wrong expected digest, rejected an
+Separate external experiments, whose probe scripts are not included in this
+repository, rejected a wrong expected digest, rejected an
 empty CID before dispatch, and detected the stopped receiver before dispatch.
 A malformed CID produced a generic dispatch rejection, with the reason
 visible in the daemon log. A valid CID with an inaccessible destination
@@ -255,11 +330,16 @@ nor interruption after positive byte progress was established.
 The launcher records its original network namespace before running
 `unshare`. This gives the preflight a comparison when the kernel denies
 access to the namespace link for PID 1. The interface and route checks
-still have to pass. These fresh results apply to the standalone runtime;
-the offline suite and historical results are separate evidence.
+still have to pass. These historical results apply to the standalone runtime;
+these observations are separate from offline test results.
 
 
-#### Targeted live findings (Assignment 10B)
+#### Historical external fault and interruption probes
+
+The following were separately conducted external experiments. Their probe
+scripts are not shipped here and the repository scenario command does not
+reproduce these fault injections. Offline regression tests exercise simulated
+failures and disposable Python processes, not these live LOGOS probes.
 
 A fresh download from the documented release URL matched the archive and
 AppImage checksums. The preparation recipe produced all six pinned file hashes
