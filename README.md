@@ -10,7 +10,7 @@
 
 Transparent SACCO is a Logos-native **SACCO ledger**: every deposit, loan and expense a savings and credit cooperative handles is recorded and approved on the [Logos Execution Zone (LEZ)](https://docs.logos.co/), with multi-signature approval before any expense passes and members' personal balances kept private. It ships both as a **standalone desktop app** and as a **Basecamp module** users install from a package repository.
 
-> **Phase 4 pilot.** Basecamp can display released totals and public expenses. The ordinary module blocks private writes, including deposit recording and confirmation. The earlier Phase 3 public deposit demo is historical. Use the [separate local Qt and LEZ pilot](docs/phase4-acceptance.md) with fictional accounts for private operations. Shared custody, an independent supervisor viewing key, Android proving measurements and live packaged wallet support remain open. See [testing](docs/testing.md) and the [Option C custody guide](docs/phase4/gms-key-lifecycle.md).
+> **Phase 4 pilot.** Basecamp can display released totals and public expenses. The ordinary module blocks private writes, including deposit recording and confirmation. The earlier Phase 3 public deposit demo is historical. Use the [separate local Qt and LEZ pilot](docs/phase4-acceptance.md) with fictional accounts for private operations. Shared custody, an independent supervisor viewing key, full Android deposit proving and live packaged wallet support remain open. See the [Android planning proof experiment](docs/phase4/android-proving.md), [testing](docs/testing.md) and the [Option C custody guide](docs/phase4/gms-key-lifecycle.md).
 
 ## Contents
 

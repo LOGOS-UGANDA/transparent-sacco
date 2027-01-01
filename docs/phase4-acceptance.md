@@ -16,7 +16,7 @@ No real money moves.
 
 The table records the earlier local pilot run. Review [the single-wallet proposal](https://github.com/LOGOS-UGANDA/transparent-sacco/issues/6#issuecomment-8254423495) before treating this as an agreed milestone. The [Option C guide](phase4/gms-key-lifecycle.md) describes planned handover and recovery. Shared custodian accounts, an independent supervisor viewing key and live packaged wallet support remain open.
 
-**Android proving time remains unmeasured.** On a physical Android phone, use an on-device production prover with development mode and remote proving disabled. Use only a fictional private deposit. Record the phone model, Android version, app revision, guest image and prover version. Time the actual local proving call with a monotonic clock, excluding setup, network submission and receipt verification. Verify the resulting proof separately. Report the first run and three repeat timings, any failures and whether the device throttled. If the phone only submits to a desktop prover, record that limitation and leave the measurement open.
+**Full Android proving time remains open.** The [Samsung phone experiment](phase4/android-proving.md) covers the planning step for a fictional deposit. A complete measurement must also include the apply proofs and the final LEZ privacy proof. Use a production prover on the phone with remote and development proving disabled. Record a first run and three repeats, including failures and thermal status. Verify each receipt separately, outside the timer.
 
 ## Local Qt pilot
 
