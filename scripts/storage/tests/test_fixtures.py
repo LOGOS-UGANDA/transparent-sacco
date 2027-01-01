@@ -27,6 +27,18 @@ class FixtureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 make_fixture(root, 'oversized', 32 * 1024 * 1024 + 1)
 
+    def test_four_mib_content_digest_and_blocks_are_reproducible(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            a = make_fixture(Path(first), 'scanned-example', 4194304)
+            b = make_fixture(Path(second), 'scanned-example', 4194304)
+            content = a.path.read_bytes()
+            self.assertEqual(len(content), 4194304)
+            self.assertEqual(a.length, 4194304)
+            self.assertEqual(content, b.path.read_bytes())
+            self.assertEqual(a.sha256, hashlib.sha256(content).hexdigest())
+            self.assertEqual(a.sha256, b.sha256)
+            self.assertEqual(len({content[n:n+65536] for n in range(0, len(content), 65536)}), 64)
+
     def test_refuses_overwrite_and_path_escape(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

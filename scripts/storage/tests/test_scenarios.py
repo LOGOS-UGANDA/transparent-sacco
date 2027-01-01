@@ -71,6 +71,25 @@ class ScenarioTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         return SimulatedLab(Path(directory.name))
 
+    def test_all_scenarios_upload_and_request_four_mib(self):
+        for case in ('online', 'retained', 'cold-offline', 'alternate'):
+            with self.subTest(case=case):
+                lab = self.lab()
+                original_upload = lab.upload
+                original_retrieve = lab.retrieve
+
+                def upload(name, fixture):
+                    self.assertEqual(fixture.length, 4194304)
+                    self.assertEqual(fixture.path.stat().st_size, 4194304)
+                    return original_upload(name, fixture)
+
+                def retrieve(name, request):
+                    self.assertEqual(request.length, 4194304)
+                    return original_retrieve(name, request)
+
+                lab.upload, lab.retrieve = upload, retrieve
+                self.assertTrue(exercise(lab, case).passed)
+
     def test_online_first_fetch_verifies_independent_path(self):
         lab = self.lab()
         self.assertEqual(exercise(lab, 'online').availability, 'independent_from_origin')

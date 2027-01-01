@@ -51,7 +51,7 @@ class Verdict:
 
 def exercise(lab, case):
     """Establish the topology, then judge integrity and availability separately."""
-    fixture = make_fixture(lab.root, case)
+    fixture = make_fixture(lab.root, case, 4 * 1024 * 1024)
     lab.start('a')
     lab.topology('a', set())
     cid = lab.upload('a', fixture)
